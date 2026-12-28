@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, Building2, Play, Sparkles } from 'lucide-react';
+import { Archive, BookOpen, Building2, Play, Sparkles } from 'lucide-react';
 import { GENRE_META } from '../data/archetypes';
 import type { ArchivedRun, GenreId } from '../types/game';
 
@@ -9,6 +9,7 @@ interface TitleScreenProps {
   onStart: () => void;
   archive: ArchivedRun[];
   onOpenArchive: () => void;
+  onOpenSources: () => void;
 }
 
 const GENRE_ORDER: GenreId[] = [
@@ -25,6 +26,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStart,
   archive,
   onOpenArchive,
+  onOpenSources,
 }) => {
   const totalRuns = archive.length;
   const maxYears = archive.reduce((m, r) => Math.max(m, r.yearsSurvived), 0);
@@ -103,9 +105,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         {totalRuns > 0 && (
           <button type="button" className="secondary-btn" onClick={onOpenArchive}>
             <Archive size={15} />
-            過去の社史アーカイブを見る（{totalRuns}社）
+            過去の社史アーカイブ・図鑑（{totalRuns}社）
           </button>
         )}
+
+        <button type="button" className="secondary-btn" onClick={onOpenSources}>
+          <BookOpen size={15} />
+          統計・出典とエビデンス方針を見る
+        </button>
       </div>
     </div>
   );

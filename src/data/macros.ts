@@ -15,6 +15,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '日本政策金融公庫「新規開業パネル調査」・TDB（2025年上期）',
       fact: 'コロナ禍で飲食の業況DIは-91.6まで急落し黒字割合も-29.6pt低下。ゼロゼロ融資で一時倒産は抑えられたが、返済開始後に累計2,272件の「ゼロゼロ融資後倒産」が発生した。',
+      evidenceLevel: 'primary',
     },
   },
   financial_crisis: {
@@ -31,6 +32,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '東京商工リサーチ「リーマン・ショック後の企業業績」・公庫パネル調査',
       fact: '2008年度は国内企業利益合計が前年比約82%減、全国倒産15,646件へ急増。運輸(-21.3pt)・建設(-17.4pt)・製造(-15.4pt)が直撃を受けた。',
+      evidenceLevel: 'primary',
     },
   },
   deflation_bust: {
@@ -47,6 +49,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '東京商工リサーチ「企業倒産で振り返る平成30年」',
       fact: 'バブル崩壊後は不動産業倒産が約4倍へ急増し、1998年は全国倒産18,988件を記録。特別保証制度の返済期（2000〜02年）には年4,000件超の利用企業破綻が続いた。',
+      evidenceLevel: 'primary',
     },
   },
   yen_inflation: {
@@ -63,6 +66,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '中小企業庁（2026年3月）・帝国データバンク「物価高倒産動向調査」',
       fact: '中小企業の価格転嫁率は54.2%と約半分が自社負担のまま。物価高倒産は2024年度925件と過去最多を更新し、飲食・小売・建設・運輸に打撃が集中している。',
+      evidenceLevel: 'primary',
     },
   },
   ai_shock: {
@@ -79,6 +83,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '2026年版中小企業白書・TSR普通法人市場退出率調査（2025年）',
       fact: 'AI活用取組率は30.3%（情報通信業71.7%）へ拡大する一方、ソフト開発・HP制作を含む情報通信業の市場退出率は4.98%で全産業1位と二極化が激しい。',
+      evidenceLevel: 'primary',
     },
   },
   labor_shortage: {
@@ -95,6 +100,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '帝国データバンク（2025年度）・東京商工リサーチ（2026年上期）',
       fact: '人手不足倒産は2025年度441件（うち従業員退職型118件で過去最多）、2026年度上期は240件と2021年度上期（26件）の約9.2倍へ急増している。',
+      evidenceLevel: 'primary',
     },
   },
   inbound_boom: {
@@ -111,6 +117,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '日本政策金融公庫「新規開業パネル調査」',
       fact: '景気拡大期（第4コーホート）の新規開業5年存続率は89.7%と、景気後退期（82.7〜83.3%）を約6〜7ポイント上回る好影響が確認されている。',
+      evidenceLevel: 'primary',
     },
   },
   regulation_change: {
@@ -127,6 +134,7 @@ export const MACRO_EVENTS: Record<MacroId, MacroEventDef> = {
     citation: {
       source: '帝国データバンク「道路貨物運送業の倒産動向」（2024〜2025年度）',
       fact: '2024年問題（時間外労働上限規制）等の法改正は運送・建設業のコスト構造を一変させ、運送業倒産は2024年度351件・2025年度321件の高水準で推移した。',
+      evidenceLevel: 'primary',
     },
   },
 };

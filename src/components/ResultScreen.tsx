@@ -125,6 +125,9 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
         <p className="result-summary">{ending.summary}</p>
         {ending.citation && <CitationChip citation={ending.citation} defaultOpen />}
+        {company.archetype.citation && (
+          <CitationChip citation={company.archetype.citation} />
+        )}
       </div>
 
       {company.revenueHistory.length >= 2 && (

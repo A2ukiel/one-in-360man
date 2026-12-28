@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react';
-import type { SourceCitation } from '../types/game';
+import type { EvidenceLevel, SourceCitation } from '../types/game';
 
 interface CitationChipProps {
   citation?: SourceCitation;
   defaultOpen?: boolean;
 }
+
+const LEVEL_META: Record<EvidenceLevel, { label: string; cls: string }> = {
+  primary: { label: '一次統計', cls: 'ev-primary' },
+  calibrated: { label: '統合推計', cls: 'ev-calibrated' },
+  unknown: { label: '出典不明', cls: 'ev-unknown' },
+};
 
 export const CitationChip: React.FC<CitationChipProps> = ({
   citation,
@@ -13,6 +19,8 @@ export const CitationChip: React.FC<CitationChipProps> = ({
 }) => {
   const [open, setOpen] = useState(defaultOpen);
   if (!citation) return null;
+
+  const badge = LEVEL_META[citation.evidenceLevel];
 
   return (
     <div className="citation-wrap">
@@ -22,8 +30,9 @@ export const CitationChip: React.FC<CitationChipProps> = ({
         onClick={() => setOpen((o) => !o)}
       >
         <span className="citation-toggle-left">
-          <BookOpen size={11} />
-          <span className="citation-source-text">出典：{citation.source}</span>
+          <span className={`ev-badge ${badge.cls}`}>{badge.label}</span>
+          <BookOpen size={11} style={{ flexShrink: 0 }} />
+          <span className="citation-source-text">{citation.source}</span>
         </span>
         {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
       </button>

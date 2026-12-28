@@ -134,6 +134,42 @@ export const LOCATIONS: Record<LocationId, LocationProfile> = {
  * Notice: healthWear is modest compared to earlyCashBurn so businesses primarily face
  * realistic cashflow / market pressure, while burnout happens when players chronically overwork.
  */
+const FOOD_CITATION = {
+  source: '日本政策金融公庫「新規開業パネル調査」・経済センサス(2016-2021)・雇用保険事業年報',
+  fact: '一次実測：公庫第4(5年存続85.3%)、経済センサス飲食店(5年存続63.2%)、雇用保険年間廃業率5.8〜6.0%(2024-25)。10年・20年の0年目直接追跡統計は存在しないため、これらを統合した推計値を使用。',
+  evidenceLevel: 'calibrated' as const,
+};
+
+const SERVICE_CITATION = {
+  source: '日本政策金融公庫「新規開業パネル調査」・雇用保険事業年報',
+  fact: '一次実測：公庫第4の個人サービス(5年存続94.2%)、雇用保険の生活関連サービス年間廃業率4.4%。10年・20年値は複数統計からの統合推計値。',
+  evidenceLevel: 'calibrated' as const,
+};
+
+const IT_GENERAL_CITATION = {
+  source: '日本政策金融公庫「新規開業パネル調査」・TSR普通法人市場退出率調査(2025年)',
+  fact: '一次実測：公庫第4情報通信(5年存続92.3%)、TSR 2025年情報通信業の市場退出率4.98%(全産業1位)。10年・20年値は統合推計値。',
+  evidenceLevel: 'calibrated' as const,
+};
+
+const IT_VC_CITATION = {
+  source: '中小企業白書2023(RIETI引用)・経済産業省「スタートアップエコシステム調査」(2026年3月)',
+  fact: '一次実測：新規開業・スタートアップ研究で5年生存率約50%、経産省外部出資10,364社でIPO11.8%・M&A11.1%(情報更新停止社除く)。10年・20年値は統合推計値。',
+  evidenceLevel: 'calibrated' as const,
+};
+
+const BTOB_CITATION = {
+  source: '日本政策金融公庫「新規開業パネル調査」・TSR普通法人市場退出率調査(2025年)',
+  fact: '一次実測：公庫第4(5年存続：建設94.8%・運輸93.4%・製造92.4%)、TSR 2025年市場退出率(運輸1.67%・建設2.13%・製造2.61%)。10年・20年値は統合推計値。',
+  evidenceLevel: 'calibrated' as const,
+};
+
+const RETAIL_CITATION = {
+  source: '日本政策金融公庫「新規開業パネル調査」・TSR「休廃業・解散企業動向調査」(2025年)',
+  fact: '一次実測：公庫第4小売(5年存続86.8%)、雇用保険小売年間廃業率3.7%、TSR 2025年無店舗小売(EC等)休廃業408件(前年比+56.3%増)。10年・20年値は統合推計値。',
+  evidenceLevel: 'calibrated' as const,
+};
+
 export const ARCHETYPES: BusinessArchetype[] = [
   // ================= 飲食・店舗系 =================
   {
@@ -165,6 +201,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['麺処 蒼井', '中華そば 凪屋', 'らぁ麺 琥珀', '麺屋 虎徹', '煮干そば 燈', 'ラーメン 満月'],
+    citation: FOOD_CITATION,
   },
   {
     id: 'cafe',
@@ -195,6 +232,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['喫茶 栞', 'ROAST & LEAF', '珈琲 宵待', 'Cafe コモレビ', '豆処 ハルカ', 'Atelier Coffee 楓'],
+    citation: FOOD_CITATION,
   },
   {
     id: 'izakaya',
@@ -225,6 +263,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['大衆酒場 赤提灯', '炭火バル 梟', '酒処 酔いどれ亭', 'やきとり 源蔵', '立ち呑み 湊', '居酒屋 ほたる'],
+    citation: FOOD_CITATION,
   },
   {
     id: 'salon',
@@ -255,6 +294,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['HAIR STUDIO LUMIERE', '美容室 そら', 'atelier KNOT', 'hair & spa 紬', 'Salon Blanc', 'ヘアサロン 翠'],
+    citation: SERVICE_CITATION,
   },
   {
     id: 'seitai',
@@ -285,6 +325,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['整体院 やすらぎ', 'ボディケア 葵', '整骨・整体 みのり', 'ほぐし処 健心', 'リラクゼーション 凪'],
+    citation: SERVICE_CITATION,
   },
 
   // ================= IT・スタートアップ系 =================
@@ -317,6 +358,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社CloudBase', '株式会社ネクストフロー', 'LogiStack株式会社', '株式会社メトリカ', '株式会社シントワーク'],
+    citation: IT_VC_CITATION,
   },
   {
     id: 'ai_dev',
@@ -347,6 +389,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社アルゴラボ', '株式会社ディープクラフト', '合同会社ニューロシステム', '株式会社クォンタムDX', '株式会社コードブリッジ'],
+    citation: IT_GENERAL_CITATION,
   },
   {
     id: 'game_studio',
@@ -377,6 +420,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['Studio Pixelia', '株式会社星屑ゲームス', '合同会社アークライト', '株式会社モノリスワークス', 'Studio KAGURA'],
+    citation: IT_VC_CITATION,
   },
   {
     id: 'web_agency',
@@ -407,6 +451,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社デザインノア', '合同会社キャンバスウェブ', '株式会社ミライ制作所', '株式会社ソラデザイン', '合同会社ドットワークス'],
+    citation: IT_GENERAL_CITATION,
   },
 
   // ================= BtoB・ものづくり系 =================
@@ -439,6 +484,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['有限会社高田製作所', '株式会社大城精機', '合資会社三和金属', '株式会社黒田鉄工所', '有限会社東洋精密'],
+    citation: BTOB_CITATION,
   },
   {
     id: 'construction',
@@ -469,6 +515,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社匠建装', '有限会社丸山工務店', '株式会社アークリフォーム', '株式会社大和内装', '有限会社青葉建設'],
+    citation: BTOB_CITATION,
   },
   {
     id: 'logistics',
@@ -499,6 +546,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社はやぶさ急便', '有限会社関東ロジスティクス', '株式会社みどり運輸', '合同会社ライトカーゴ', '株式会社栄光運送'],
+    citation: BTOB_CITATION,
   },
   {
     id: 'cleaning',
@@ -529,6 +577,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社クリーンプロ', '有限会社美装サービス', '株式会社サンシャイン管財', '合同会社クリアワーク', '株式会社東栄ビルメン'],
+    citation: BTOB_CITATION,
   },
 
   // ================= 小売・スモールビジネス系 =================
@@ -561,6 +610,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['株式会社KOTOHA', '合同会社NORDIC STYLE', '株式会社ミチシルベ', 'AURA JAPAN合同会社', '株式会社クラフトベース'],
+    citation: RETAIL_CITATION,
   },
   {
     id: 'select_shop',
@@ -591,6 +641,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['雑貨店 くるみ', 'SELECT SHOP VERDE', '暮らしの道具 凪', 'Boutique 藍', 'GENERAL STORE 栞'],
+    citation: RETAIL_CITATION,
   },
   {
     id: 'cram_school',
@@ -621,6 +672,7 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: true,
     namePool: ['明光ゼミナール個人校', '学習塾 まなび舎', '個別指導 桜進塾', '進学教室 けやき', '寺子屋アカデミア'],
+    citation: SERVICE_CITATION,
   },
   {
     id: 'consulting',
@@ -651,5 +703,6 @@ export const ARCHETYPES: BusinessArchetype[] = [
     },
     isShopStyle: false,
     namePool: ['合同会社あおば経営支援', '高橋パートナーズ事務所', '株式会社ネクストアドバイザリー', 'みなと税務・経営事務所', '株式会社共創コンサルティング'],
+    citation: SERVICE_CITATION,
   },
 ];

@@ -43,12 +43,14 @@ export interface Stats {
 
 export type StatDelta = Partial<Stats>;
 
+export type EvidenceLevel = 'primary' | 'calibrated' | 'unknown';
+
 /** Statistical / empirical source attached to events, macros, archetypes, or endings */
 export interface SourceCitation {
   source: string;
   fact: string;
+  evidenceLevel: EvidenceLevel;
   url?: string;
-  provisional?: boolean;
 }
 
 /** Ongoing quarterly buff/debuff lasting several quarters */

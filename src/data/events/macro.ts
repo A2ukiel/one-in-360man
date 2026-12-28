@@ -17,6 +17,7 @@ export const MACRO_SPECIFIC_EVENTS: GameEvent[] = [
     citation: {
       source: '帝国データバンク「ゼロゼロ融資後倒産動向調査」（2025年上期）',
       fact: 'ゼロゼロ融資はコロナ禍の倒産発生率を0.167%へ押し下げたが、3年後の返済開始期に稼ぐ力を回復できなかった企業で累計2,272件の「ゼロゼロ融資後倒産」が噴出した。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -561,6 +562,11 @@ export const MACRO_SPECIFIC_EVENTS: GameEvent[] = [
     category: 'macro',
     requiresMacro: ['ai_shock'],
     weight: 16,
+    citation: {
+      source: '2026年版中小企業白書・IPA調査（2026年）',
+      fact: '中小企業のAI活用取組率は30.3%（情報通信業71.7%）、IPA調査でも企業導入率が22.6%→44.0%へ倍増している。',
+      evidenceLevel: 'primary',
+    },
     choices: [
       {
         id: 'embrace_ai',
@@ -684,6 +690,7 @@ export const MACRO_SPECIFIC_EVENTS: GameEvent[] = [
     citation: {
       source: '帝国データバンク（2025年度）・東京商工リサーチ（2026年上期）',
       fact: '人手不足倒産は2025年度441件（従業員退職型118件で過去最多）、2026年上期は240件と2021年比9.2倍へ急増している。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {

@@ -349,6 +349,11 @@ export const GENRE_EVENTS: GameEvent[] = [
     minYear: 2,
     excludesFlag: 'vc_series_a',
     weight: 10,
+    citation: {
+      source: '経済産業省スタートアップ調査（2026年）・CB Insights（2021年）',
+      fact: '外部出資スタートアップは22.9%がExitへ到達する一方、海外スタートアップ分析では失敗理由1位が「資金枯渇・調達失敗（38%）」となっている。',
+      evidenceLevel: 'primary',
+    },
     choices: [
       {
         id: 'raise_vc',
@@ -636,6 +641,11 @@ export const GENRE_EVENTS: GameEvent[] = [
     minRevenue: 12000,
     unique: true,
     weight: 3,
+    citation: {
+      source: '経済産業省「スタートアップエコシステム調査」（2026年3月）',
+      fact: '東証グロース新規上場は直近年間80件前後、シリーズAから上場まで標準8〜12年を要する。全法人ベースの上場比率は約0.1%。',
+      evidenceLevel: 'primary',
+    },
     choices: [
       {
         id: 'go_ipo',
@@ -700,6 +710,7 @@ export const GENRE_EVENTS: GameEvent[] = [
     citation: {
       source: '2020年版中小企業白書（25,249社分析）',
       fact: '取引継続10年超の元請け依存企業は売上成長率が劣後する。アンカー顧客（依存30〜50%）を保ちつつ販売先数を増やす戦略が最高成長を示す。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -1013,8 +1024,9 @@ export const GENRE_EVENTS: GameEvent[] = [
     minYear: 1,
     weight: 10,
     citation: {
-      source: '東京商工リサーチ「休廃業・解散企業動向調査」（2025年）',
-      fact: 'ネット通販等を含む無店舗小売業の休廃業は2025年に408件（前年比+56.3%増）と急増。過度な広告・価格競争から脱しリピーター（LTV）を築けるかが分かれ目。',
+      source: 'TSR「休廃業・解散企業動向調査」（2025年）※広告vsリピーター直接比較は出典不明',
+      fact: '無店舗小売業の休廃業は2025年408件（前年比+56.3%増）と急増。ただし広告依存とリピーター施策の生存率差を直接比較した公的統計は未確認。',
+      evidenceLevel: 'calibrated',
     },
     choices: [
       {

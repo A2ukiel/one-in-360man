@@ -4,6 +4,7 @@ import { ArchiveModal } from './components/ArchiveModal';
 import { CompanyDashboard } from './components/CompanyDashboard';
 import { FoundingCard } from './components/FoundingCard';
 import { ResultScreen } from './components/ResultScreen';
+import { SourcesModal } from './components/SourcesModal';
 import { TimelineFeed } from './components/TimelineFeed';
 import { TitleScreen } from './components/TitleScreen';
 import {
@@ -24,6 +25,7 @@ export function App() {
   const [company, setCompany] = useState<CompanyState | null>(null);
   const [archive, setArchive] = useState<ArchivedRun[]>(() => loadArchive());
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
 
   useEffect(() => {
     if (company?.status === 'ended' && company.ending) {
@@ -77,6 +79,7 @@ export function App() {
           onStart={handleStart}
           archive={archive}
           onOpenArchive={() => setArchiveOpen(true)}
+          onOpenSources={() => setSourcesOpen(true)}
         />
       )}
 
@@ -117,6 +120,8 @@ export function App() {
           onClear={handleClearArchive}
         />
       )}
+
+      {sourcesOpen && <SourcesModal onClose={() => setSourcesOpen(false)} />}
     </div>
   );
 }

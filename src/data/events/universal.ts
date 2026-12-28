@@ -19,6 +19,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '日本政策金融公庫「2026年度新規開業実態調査」',
       fact: '開業時の苦労1位は「資金繰り・資金調達」(60.0%)だが、開業後は「顧客・販路の開拓」(52.8%)が1位へ逆転する。運転資金6カ月分の有無が初期生存を大きく分ける。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -96,6 +97,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '2026年版中小企業白書・中小企業庁（2026年3月）',
       fact: '中小企業の価格転嫁率は54.2%と約半分が自社負担のまま。価格据え置きは逆ザヤと物価高倒産を招く一方、差別化なき値上げは客離れのリスクがある。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -210,6 +212,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '2026年版中小企業白書・日本政策金融公庫事例分析',
       fact: '小規模企業の労働分配率は81.5%（大企業47.3%）と余力が乏しいが、省力化投資とセットの待遇改善は離職率を約10%（業界平均約27%）へ劇的に抑制する。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -287,6 +290,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '日本政策金融公庫「2026年度新規開業実態調査」',
       fact: '開業資金調達額の平均は1,183万円（金融機関借入67.2%・自己資金23.4%）。自己資金が乏しい企業ほど廃業割合が高く、金利上昇局面では利払い増が直撃する。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -344,6 +348,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '2026年版中小企業白書（デジタル化・DX分析）',
       fact: '中小企業のDX着手率は39.1%、事業変革（段階4）到達はわずか2.8%。だが業務見直しとセットで定着できれば労働生産性が大きく飛躍する。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -800,6 +805,11 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     category: 'universal',
     minYear: 2,
     weight: 5,
+    citation: {
+      source: '東京商工リサーチ「設立10年未満の倒産分析」（2025年）',
+      fact: '設立10年未満の法人倒産のうち7.3%は「他社倒産の余波（連鎖倒産）」によるもの。特定1社への過度な依存が引き金となる。',
+      evidenceLevel: 'primary',
+    },
     choices: [
       {
         id: 'emergency_loan',
@@ -883,6 +893,11 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     minCash: 45,
     excludesFlag: 'expanded_once',
     weight: 8,
+    citation: {
+      source: '出典不明（2号店失敗率に関する公的統計は未確認）',
+      fact: '業界経験則として「2号店失敗率約8割」との言説があるが公的統計は存在せず、実態は仕組み化・店長育成の度合いに依存する。本作の確率はゲーム設計値。',
+      evidenceLevel: 'unknown',
+    },
     choices: [
       {
         id: 'expand_now',
@@ -1101,6 +1116,11 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     minEdge: 66,
     minRevenue: 4000,
     weight: 1.5,
+    citation: {
+      source: 'レコフデータ（2025年）・INITIAL（2026年）',
+      fact: '国内M&Aは過去最多5,115件（うち事業承継M&Aは1,028件）。近年のスタートアップEXITの約8割がM&Aとなっている。',
+      evidenceLevel: 'primary',
+    },
     choices: [
       {
         id: 'accept_ma',
@@ -1208,8 +1228,9 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     minCash: 42,
     weight: 7,
     citation: {
-      source: '東京商工リサーチ／帝国データバンク「休廃業・解散企業動向調査」',
-      fact: '日本の休廃業・解散企業の約半数は直近決算が黒字であり、余力があるうちに自ら幕を引く経営判断が多数を占める。',
+      source: '東京商工リサーチ／帝国データバンク「休廃業・解散企業動向調査」（2025年）',
+      fact: '日本の休廃業・解散企業の約半数（TSR 52.8%・TDB 49.1%）は直近決算が黒字であり、余力があるうちに自ら幕を引く経営判断が多数を占める。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -1263,6 +1284,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '東京商工リサーチ「休廃業・解散企業動向調査」（2025年）',
       fact: '休廃業企業の代表者平均年齢は74.9歳（60代以上が90.6%）、中小企業の後継者不在率は50.8〜53%にのぼる。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {
@@ -1325,6 +1347,7 @@ export const UNIVERSAL_EVENTS: GameEvent[] = [
     citation: {
       source: '東京商工リサーチ／帝国データバンク「休廃業・解散企業動向調査」（2025年）',
       fact: '2025年は業歴5年未満の早期休廃業が全体の14.4%へ増加。TDB集計では休廃業企業の過半数（50.9%）が直近赤字であり、倒産前の見切り廃業が急増している。',
+      evidenceLevel: 'primary',
     },
     choices: [
       {

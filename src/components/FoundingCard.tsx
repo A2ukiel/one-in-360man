@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowRight, Building2, MapPin, Sparkles, Users, Wallet } from 'lucide-react';
 import { formatRevenue, getDebtLabel } from '../engine/simulator';
 import type { CompanyState } from '../types/game';
+import { CitationChip } from './CitationChip';
 
 interface FoundingCardProps {
   company: CompanyState;
@@ -108,6 +109,10 @@ export const FoundingCard: React.FC<FoundingCardProps> = ({ company, onBegin }) 
             ))}
           </div>
         </div>
+
+        {company.archetype.citation && (
+          <CitationChip citation={company.archetype.citation} />
+        )}
       </div>
 
       <button type="button" className="primary-btn" onClick={onBegin}>
