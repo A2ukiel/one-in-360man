@@ -30,14 +30,16 @@ export type LocationId =
   | 'roadside'
   | 'remote';
 
+export type EntityType = 'sole_proprietor' | 'corporation';
+
 export type DebtLevel = 0 | 1 | 2 | 3;
 
 export type Quarter = 1 | 2 | 3 | 4;
 
 export interface Stats {
-  cash: number;   // 資金繰り (0-100)
+  cash: number;   // 資金繰り健全度 (0-100: synced from real cashBalance & runway)
   trust: number;  // 信用・顧客 (0-100)
-  health: number; // 組織・体力 (0-100)
+  health: number; // 組織・士気 / 店主の体力 (0-100)
   edge: number;   // 競争力 (0-100)
 }
 
@@ -45,7 +47,6 @@ export type StatDelta = Partial<Stats>;
 
 export type EvidenceLevel = 'primary' | 'calibrated' | 'unknown';
 
-/** Statistical / empirical source attached to events, macros, archetypes, or endings */
 export interface SourceCitation {
   source: string;
   fact: string;
@@ -53,7 +54,6 @@ export interface SourceCitation {
   url?: string;
 }
 
-/** Ongoing quarterly buff/debuff lasting several quarters */
 export interface ActiveModifier {
   id: string;
   label: string;
@@ -63,13 +63,8 @@ export interface ActiveModifier {
   revenueDrift?: number;
 }
 
-/**
- * Outcome of a choice or a delayed resolution.
- * Supports dynamic statScaling so high trust/edge/health genuinely improves odds!
- */
 export interface ChoiceOutcome {
   weight: number;
-  /** Dynamic weight bonus per point above 50 (or penalty below 50) for each stat */
   statScaling?: Partial<Record<keyof Stats, number>>;
   logTitle: string;
   logBody: string;
@@ -79,9 +74,7 @@ export interface ChoiceOutcome {
   debtDelta?: number;
   addFlags?: string[];
   removeFlags?: string[];
-  /** Delayed resolution that rolls its outcome N quarters later (NO SPOILER upfront!) */
   delayedEffect?: Omit<DelayedEffect, 'id'>;
-  /** Ongoing buff/debuff lasting multiple quarters */
   activeModifier?: Omit<ActiveModifier, 'id'>;
   citation?: SourceCitation;
   triggerEnding?: {
@@ -90,16 +83,107 @@ export interface ChoiceOutcome {
   };
 }
 
-/**
- * Pending delayed effect that resolves N quarters later.
- * Because outcomes are resolved on landing, UI never spoils whether it will succeed or fail!
- */
 export interface DelayedEffect {
   id: string;
   label: string;
   remainingQuarters: number;
-  /** Possible outcomes evaluated when remainingQuarters hits 0 (using live stats!) */
   outcomes: ChoiceOutcome[];
+}
+
+/** Individual loan tranche (公庫・地銀・緊急融資など) */
+export interface LoanTranche {
+  id: string;
+  label: string;
+  principal: number;        // 残元本（万円）
+  originalPrincipal: number;// 当初元本（万円）
+  annualRate: number;       // 年利 (例: 0.0365 = 3.65%)
+  remainingQuarters: number;// 残返済四半期数
+  graceQuarters: number;    // 残据置四半期数（利息のみ払い）
+  isVariableRate: boolean;  // 変動金利（利上げショックで上昇）
+}
+
+/** Quarterly P/L & Cashflow snapshot (all in 万円) */
+export interface QuarterlyPL {
+  revenue: number;
+  grossProfit: number;
+  rentCost: number;
+  payrollCost: number;
+  otherFixedCost: number;
+  interestExpense: number;
+  operatingProfit: number;     // 営業利益（税引前近似）
+  workingCapitalDelta: number; // 売掛金増加による現金流出（マイナス＝流出）
+  principalRepayment: number;  // 借入元本返済（キャッシュアウト）
+  taxPaid: number;             // 法人税・消費税（主にQ4）
+  netCashFlow: number;         // 最終現預金増減
+}
+
+export interface FinancialState {
+  entityType: EntityType;
+  cashBalance: number;         // 現預金残高（万円）
+  receivables: number;         // 売掛金残高（万円）
+  grossMargin: number;         // 粗利率 (0.25 - 0.85)
+  receivableMonths: number;    // 売掛金回収サイト（か月：公庫中央値0.2〜1.3）
+  baseRentPerQuarter: number;  // 四半期家賃（万円）
+  avgStaffCostPerQuarter: number; // 一般スタッフ1名あたり四半期人件費（万円）
+  loans: LoanTranche[];
+  safetyKyosai: boolean;       // 経営セーフティ共済加入
+  safetyKyosaiBalance: number; // 積立残高（万円）
+  policyRateShift: number;     // 政策金利シフト（利上げ局面で+0.015など）
+  consecutiveProfitQuarters: number;
+  consecutiveLossQuarters: number;
+  lastPL: QuarterlyPL;
+  runwayMonths: number;        // 現預金 ÷ 月間固定費目安
+}
+
+export type KeyPersonRole =
+  | 'right_hand'
+  | 'tech_lead'
+  | 'store_manager'
+  | 'sales_head'
+  | 'successor';
+
+export interface KeyPerson {
+  id: string;
+  name: string;
+  role: KeyPersonRole;
+  roleLabel: string;
+  age: number;
+  tenureQuarters: number;
+  salaryPerQuarter: number; // 万円
+  skill: number;            // 1-100
+  loyalty: number;          // 0-100
+  burnout: number;          // 0-100
+  trait: string;
+  successorAptitude: number;// 0-100
+  isDesignatedSuccessor?: boolean;
+}
+
+export type NetworkRole = 'client' | 'competitor' | 'supplier' | 'acquirer' | 'peer';
+
+export type NetworkStatus =
+  | 'active'
+  | 'growing'
+  | 'struggling'
+  | 'bankrupt'
+  | 'closed'
+  | 'exited_ma'
+  | 'ipo';
+
+export interface NetworkCompany {
+  id: string;
+  name: string;
+  archetypeName: string;
+  genre: ConcreteGenreId;
+  role: NetworkRole;
+  status: NetworkStatus;
+  financialHealth: number;    // 0-100
+  relation: number;           // -100 to +100
+  revenueShare: number;       // 0.0 to 0.7 (only for 'client')
+  ceoAge: number;
+  insolvencySuspected: boolean; // True when credit check detects distress
+  endYear?: number;
+  endQuarter?: Quarter;
+  endReason?: string;
 }
 
 export interface BusinessArchetype {
@@ -114,6 +198,10 @@ export interface BusinessArchetype {
   survival10y: number;
   baseStats: Stats;
   baseRevenue: number;
+  /** Primary stat-based gross margin (公庫小企業の経営指標調査) */
+  grossMargin: number;
+  /** Median accounts receivable months (公庫小企業の経営指標調査: 0.2 - 1.3) */
+  receivableMonths: number;
   edgeDecay: number;
   healthWear: number;
   earlyCashBurn: number;
@@ -163,27 +251,9 @@ export interface ActiveMacro {
   startedQuarter: number;
 }
 
-export type PeerStatus =
-  | 'active'
-  | 'growing'
-  | 'exited_ma'
-  | 'ipo'
-  | 'closed_bankrupt'
-  | 'closed_voluntary';
-
-export interface PeerCompany {
-  id: string;
-  name: string;
-  archetypeName: string;
-  genre: ConcreteGenreId;
-  status: PeerStatus;
-  endYear?: number;
-  endQuarter?: Quarter;
-  endReason?: string;
-}
-
 export type EndingType =
   | 'bankrupt_cash'
+  | 'bankrupt_kuroji'
   | 'bankrupt_chain'
   | 'bankrupt_debt'
   | 'closed_burnout'
@@ -214,7 +284,17 @@ export interface TimelineEntry {
   year: number;
   quarter: Quarter;
   calendarYear: number;
-  type: 'founding' | 'event' | 'delayed' | 'macro' | 'milestone' | 'quarterly' | 'stance' | 'ending';
+  type:
+    | 'founding'
+    | 'event'
+    | 'delayed'
+    | 'macro'
+    | 'milestone'
+    | 'quarterly'
+    | 'stance'
+    | 'finance'
+    | 'org'
+    | 'ending';
   title: string;
   body: string;
   choiceLabel?: string;
@@ -243,9 +323,7 @@ export interface GameEvent {
   requiresFlag?: string;
   excludesFlag?: string;
   requiresMacro?: MacroId[];
-  /** Requires at least one dead peer company */
   requiresDeadPeer?: boolean;
-  /** Requires at least one alive peer company */
   requiresAlivePeer?: boolean;
   minCash?: number;
   maxCash?: number;
@@ -260,6 +338,15 @@ export interface GameEvent {
 }
 
 export type QuarterlyStanceId = 'invest' | 'tighten' | 'rest' | 'repay_or_save';
+
+export type ActiveActionId =
+  | 'apply_loan'
+  | 'prepay_loan'
+  | 'incorporate'
+  | 'toggle_kyosai'
+  | 'hire_keyman'
+  | 'credit_check'
+  | 'diversify_clients';
 
 export interface LastOutcomeCard {
   title: string;
@@ -281,24 +368,26 @@ export interface CompanyState {
   totalQuarters: number;
   calendarYear: number;
   founderAge: number;
-  annualRevenue: number;
+  founderExperienceYears: number; // 斯業経験年数（公庫2026平均15年）
+  annualRevenue: number;          // 年換算売上（万円）
   peakRevenue: number;
   revenueHistory: Array<{ year: number; quarter: Quarter; revenue: number }>;
-  employees: number;
+  employees: number;              // 合計人数（代表＋キーマン＋一般スタッフ）
   debtLevel: DebtLevel;
   stats: Stats;
   lastDeltas: StatDelta;
+  finance: FinancialState;
+  keymen: KeyPerson[];
+  network: NetworkCompany[];      // 業界10社ネットワーク（取引先・競合・仕入先・大手・同期）
+  actionUsedThisQuarter: boolean; // 1四半期1手の能動アクション制限
   activeMacro: ActiveMacro | null;
   delayedEffects: DelayedEffect[];
   activeModifiers: ActiveModifier[];
-  peers: PeerCompany[];
   history: TimelineEntry[];
   flags: string[];
   seenEvents: string[];
   pendingEvent: GameEvent | null;
-  /** When true, player picks a 1-tap quarterly management stance instead of an empty tap */
   awaitingStance: boolean;
-  /** Shown inline in bottom panel right after a choice so eyes don't ping-pong */
   lastOutcome: LastOutcomeCard | null;
   status: 'playing' | 'ended';
   ending: EndingResult | null;

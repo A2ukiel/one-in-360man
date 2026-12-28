@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, Building2, MapPin, Sparkles, Users, Wallet } from 'lucide-react';
-import { formatRevenue, getDebtLabel } from '../engine/simulator';
+import { getTotalDebt } from '../engine/finance';
+import { formatRevenue } from '../engine/simulator';
 import type { CompanyState } from '../types/game';
 import { CitationChip } from './CitationChip';
 
@@ -60,18 +61,18 @@ export const FoundingCard: React.FC<FoundingCardProps> = ({ company, onBegin }) 
           <div className="founding-fact">
             <Building2 size={13} />
             <div>
-              <div className="founding-fact-label">初年度年商見込</div>
+              <div className="founding-fact-label">現預金 / 初年度年商</div>
               <div className="founding-fact-val mono">
-                {formatRevenue(company.annualRevenue)}
+                {formatRevenue(company.finance.cashBalance)} / {formatRevenue(company.annualRevenue)}
               </div>
             </div>
           </div>
           <div className="founding-fact">
             <Users size={13} />
             <div>
-              <div className="founding-fact-label">代表・体制</div>
+              <div className="founding-fact-label">代表・借入</div>
               <div className="founding-fact-val mono">
-                {company.founderAge}歳 / {company.employees}名 ({getDebtLabel(company.debtLevel)})
+                {company.founderAge}歳(経験{company.founderExperienceYears}年) · 借入{formatRevenue(getTotalDebt(company.finance.loans))}
               </div>
             </div>
           </div>
@@ -100,9 +101,9 @@ export const FoundingCard: React.FC<FoundingCardProps> = ({ company, onBegin }) 
         </div>
 
         <div className="founding-peers">
-          <div className="founding-peers-title">同じ年に創業した同期4社</div>
+          <div className="founding-peers-title">周囲の業界ネットワーク（全10社の一部）</div>
           <div className="founding-peers-list">
-            {company.peers.map((p) => (
+            {company.network.slice(0, 6).map((p) => (
               <span key={p.id} className="founding-peer-chip">
                 {p.name}
               </span>

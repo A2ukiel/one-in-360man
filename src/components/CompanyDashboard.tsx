@@ -1,37 +1,38 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Activity,
   AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  Coins,
+  Building2,
   HeartHandshake,
+  LayoutList,
   Sparkles,
-  TrendingUp,
-  Users,
+  Wallet,
   Zap,
 } from 'lucide-react';
 import { MACRO_EVENTS } from '../data/macros';
-import { formatRevenue, getDebtLabel } from '../engine/simulator';
+import { formatRevenue } from '../engine/simulator';
 import type { ActiveModifier, CompanyState, StatDelta } from '../types/game';
+
+export type PlayTab = 'manage' | 'finance' | 'org';
 
 interface CompanyDashboardProps {
   company: CompanyState;
+  activeTab: PlayTab;
+  onSelectTab: (tab: PlayTab) => void;
 }
 
 const STAT_CONFIG: Array<{
-  key: keyof CompanyState['stats'];
+  key: 'trust' | 'health' | 'edge';
   label: string;
   shopLabel?: string;
   color: string;
   icon: React.ReactNode;
 }> = [
-  { key: 'cash', label: '資金繰り', color: '#059669', icon: <Coins size={11} /> },
-  { key: 'trust', label: '信用・顧客', color: '#2563eb', icon: <HeartHandshake size={11} /> },
+  { key: 'trust', label: '信用', color: '#2563eb', icon: <HeartHandshake size={11} /> },
   {
     key: 'health',
-    label: '組織・士気',
-    shopLabel: '店主の体力',
+    label: '組織',
+    shopLabel: '体力',
     color: '#d97706',
     icon: <Activity size={11} />,
   },
@@ -64,13 +65,13 @@ function formatModSummary(m: ActiveModifier, isShop: boolean): string {
   return parts.length > 0 ? ` ${parts.join('/')}` : '';
 }
 
-export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) => {
-  const [peersOpen, setPeersOpen] = useState(false);
-
-  const alivePeers = company.peers.filter(
-    (p) => p.status === 'active' || p.status === 'growing'
-  ).length;
-
+export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
+  company,
+  activeTab,
+  onSelectTab,
+}) => {
+  const f = company.finance;
+  const pl = f.lastPL;
   const activeMacroDef = company.activeMacro
     ? MACRO_EVENTS[company.activeMacro.id]
     : null;
@@ -89,8 +90,15 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) =
       ? '特需'
       : '影響小';
 
-  const isDangerCash = company.stats.cash <= 22;
+  const isDangerCash = f.runwayMonths < 2.2 || f.cashBalance < 80;
   const isDangerHealth = company.stats.health <= 22;
+
+  const financeAlert = isDangerCash || pl.operatingProfit < 0;
+  const orgAlert =
+    company.keymen.some((k) => k.loyalty <= 35 || k.burnout >= 70) ||
+    company.network.some((c) => c.role === 'client' && c.status === 'struggling');
+
+  const fmtSignedShort = (n: number) => `${n >= 0 ? '+' : ''}${n.toLocaleString()}万`;
 
   return (
     <header
@@ -98,23 +106,32 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) =
     >
       <div className="company-row">
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <h1 className="company-name">{company.name}</h1>
-            <span className="company-sub-inline">{company.archetype.name}</span>
+            <span className="entity-tag">
+              {f.entityType === 'corporation' ? '法人' : '個人'}
+            </span>
           </div>
           <div className="kpi-inline">
             <span className="kpi-item">
-              <TrendingUp size={11} />
-              <strong className="mono">{formatRevenue(company.annualRevenue)}</strong>
+              現預金{' '}
+              <strong className={`mono ${isDangerCash ? 'neg' : ''}`}>
+                {formatRevenue(f.cashBalance)}
+              </strong>
+              <span className="mono" style={{ fontSize: 10 }}>
+                (残{f.runwayMonths}M)
+              </span>
             </span>
             <span className="kpi-sep">·</span>
-            <span className="kpi-item">
-              <Users size={11} />
-              <strong className="mono">{company.employees}名</strong>
-            </span>
-            <span className="kpi-sep">·</span>
-            <span className={`kpi-debt ${company.debtLevel >= 2 ? 'warn' : ''}`}>
-              {getDebtLabel(company.debtLevel)}
+            <span className="kpi-item mono" style={{ fontSize: 10.5 }}>
+              利益
+              <strong className={pl.operatingProfit >= 0 ? 'pos' : 'neg'}>
+                {fmtSignedShort(pl.operatingProfit)}
+              </strong>
+              /現金
+              <strong className={pl.netCashFlow >= 0 ? 'pos' : 'neg'}>
+                {fmtSignedShort(pl.netCashFlow)}
+              </strong>
             </span>
           </div>
         </div>
@@ -144,7 +161,7 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) =
         </div>
       )}
 
-      <div className="stats-grid">
+      <div className="stats-grid-3">
         {STAT_CONFIG.map((cfg) => {
           const val = company.stats[cfg.key];
           const isDanger = val <= 22;
@@ -194,53 +211,34 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) =
         </div>
       )}
 
-      <div className="peers-strip">
+      <nav className="play-tabs" aria-label="画面切替">
         <button
           type="button"
-          className="peers-toggle"
-          onClick={() => setPeersOpen((o) => !o)}
+          className={`play-tab ${activeTab === 'manage' ? 'active' : ''}`}
+          onClick={() => onSelectTab('manage')}
         >
-          <span>
-            同期4社：生存 <span className="mono">{alivePeers}/4</span>
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span className="peers-dots">
-              {company.peers.map((p) => (
-                <span key={p.id} className={`peer-dot ${p.status}`} title={p.name} />
-              ))}
-            </span>
-            {peersOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </span>
+          <LayoutList size={13} />
+          経営
         </button>
-
-        {peersOpen && (
-          <div className="peers-drawer">
-            {company.peers.map((p) => {
-              const tagClass =
-                p.status === 'active' || p.status === 'growing'
-                  ? 'alive'
-                  : p.status === 'exited_ma' || p.status === 'ipo'
-                  ? 'exit'
-                  : 'dead';
-              const statusText =
-                p.status === 'active'
-                  ? '営業中'
-                  : p.status === 'growing'
-                  ? '急成長中'
-                  : `${p.endYear}年目・${p.endReason}`;
-              return (
-                <div key={p.id} className="peer-row">
-                  <span className="peer-name">
-                    {p.name}
-                    <span className="peer-arch">({p.archetypeName})</span>
-                  </span>
-                  <span className={`peer-status-tag ${tagClass}`}>{statusText}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+        <button
+          type="button"
+          className={`play-tab ${activeTab === 'finance' ? 'active' : ''}`}
+          onClick={() => onSelectTab('finance')}
+        >
+          <Wallet size={13} />
+          財務
+          {financeAlert && <span className="tab-dot" />}
+        </button>
+        <button
+          type="button"
+          className={`play-tab ${activeTab === 'org' ? 'active' : ''}`}
+          onClick={() => onSelectTab('org')}
+        >
+          <Building2 size={13} />
+          組織・業界
+          {orgAlert && <span className="tab-dot" />}
+        </button>
+      </nav>
     </header>
   );
 };

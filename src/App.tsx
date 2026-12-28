@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ActionPanel } from './components/ActionPanel';
 import { ArchiveModal } from './components/ArchiveModal';
-import { CompanyDashboard } from './components/CompanyDashboard';
+import { CompanyDashboard, type PlayTab } from './components/CompanyDashboard';
+import { FinanceTab } from './components/FinanceTab';
 import { FoundingCard } from './components/FoundingCard';
+import { OrgNetworkTab } from './components/OrgNetworkTab';
 import { ResultScreen } from './components/ResultScreen';
 import { SourcesModal } from './components/SourcesModal';
 import { TimelineFeed } from './components/TimelineFeed';
@@ -11,16 +13,26 @@ import {
   advanceFastForward,
   advanceQuarter,
   applyQuarterlyStance,
+  careForKeyman,
   createNewCompany,
+  designateSuccessor,
+  performActiveAction,
   resolveChoice,
 } from './engine/simulator';
-import type { ArchivedRun, CompanyState, GenreId, QuarterlyStanceId } from './types/game';
+import type {
+  ActiveActionId,
+  ArchivedRun,
+  CompanyState,
+  GenreId,
+  QuarterlyStanceId,
+} from './types/game';
 import { clearArchive, loadArchive, saveRunToArchive } from './utils/storage';
 
 type Screen = 'title' | 'founding' | 'play' | 'result';
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('title');
+  const [activeTab, setActiveTab] = useState<PlayTab>('manage');
   const [selectedGenre, setSelectedGenre] = useState<GenreId>('random');
   const [company, setCompany] = useState<CompanyState | null>(null);
   const [archive, setArchive] = useState<ArchivedRun[]>(() => loadArchive());
@@ -37,6 +49,7 @@ export function App() {
   const handleStart = () => {
     const next = createNewCompany(selectedGenre);
     setCompany(next);
+    setActiveTab('manage');
     setScreen('founding');
   };
 
@@ -64,6 +77,21 @@ export function App() {
     setCompany((prev) => (prev ? applyQuarterlyStance(prev, stance) : prev));
   };
 
+  const handleActiveAction = (action: ActiveActionId) => {
+    if (!company) return;
+    setCompany((prev) => (prev ? performActiveAction(prev, action) : prev));
+  };
+
+  const handleCareKeyman = (keymanId: string) => {
+    if (!company) return;
+    setCompany((prev) => (prev ? careForKeyman(prev, keymanId) : prev));
+  };
+
+  const handleDesignateSuccessor = (keymanId: string) => {
+    if (!company) return;
+    setCompany((prev) => (prev ? designateSuccessor(prev, keymanId) : prev));
+  };
+
   const handleClearArchive = () => {
     clearArchive();
     setArchive([]);
@@ -89,19 +117,41 @@ export function App() {
 
       {screen === 'play' && company && (
         <>
-          <CompanyDashboard company={company} />
-          <TimelineFeed
-            history={company.history}
-            isShopStyle={company.archetype.isShopStyle}
-          />
-          <ActionPanel
+          <CompanyDashboard
             company={company}
-            onAdvanceQuarter={handleAdvanceQuarter}
-            onFastForward={handleFastForward}
-            onChoose={handleChoose}
-            onSelectStance={handleSelectStance}
-            onShowResult={() => setScreen('result')}
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
           />
+
+          {activeTab === 'manage' && (
+            <>
+              <TimelineFeed
+                history={company.history}
+                isShopStyle={company.archetype.isShopStyle}
+              />
+              <ActionPanel
+                company={company}
+                onAdvanceQuarter={handleAdvanceQuarter}
+                onFastForward={handleFastForward}
+                onChoose={handleChoose}
+                onSelectStance={handleSelectStance}
+                onShowResult={() => setScreen('result')}
+              />
+            </>
+          )}
+
+          {activeTab === 'finance' && (
+            <FinanceTab company={company} onAction={handleActiveAction} />
+          )}
+
+          {activeTab === 'org' && (
+            <OrgNetworkTab
+              company={company}
+              onAction={handleActiveAction}
+              onCareKeyman={handleCareKeyman}
+              onDesignateSuccessor={handleDesignateSuccessor}
+            />
+          )}
         </>
       )}
 

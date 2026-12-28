@@ -2,8 +2,11 @@ import { GAME_EVENTS } from '../src/data/events';
 import {
   advanceQuarter,
   applyQuarterlyStance,
+  careForKeyman,
   createNewCompany,
+  designateSuccessor,
   formatRevenue,
+  performActiveAction,
   resolveChoice,
 } from '../src/engine/simulator';
 import type {
@@ -123,6 +126,26 @@ function runSingleSimulation(
   let state = createNewCompany(genre);
   let steps = 0;
   while (state.status === 'playing' && steps < maxQuarters) {
+    // Realistic active management actions for balanced agent (1 per quarter max)
+    if (strategy === 'balanced' && !state.actionUsedThisQuarter && !state.pendingEvent) {
+      if (state.finance.runwayMonths < 2.2) {
+        state = performActiveAction(state, 'apply_loan');
+      } else if (
+        state.year >= 2 &&
+        !state.finance.safetyKyosai &&
+        state.finance.cashBalance > 350 &&
+        (state.archetype.genre === 'btob_craft' || state.archetype.genre === 'it_startup')
+      ) {
+        state = performActiveAction(state, 'toggle_kyosai');
+      } else if (state.keymen.some((k) => k.loyalty <= 35 || k.burnout >= 72) && state.finance.cashBalance > 120) {
+        const needy = state.keymen.find((k) => k.loyalty <= 35 || k.burnout >= 72);
+        if (needy) state = careForKeyman(state, needy.id);
+      } else if (state.founderAge >= 58 && state.keymen.some((k) => !k.isDesignatedSuccessor && k.tenureQuarters >= 4)) {
+        const cand = state.keymen.find((k) => !k.isDesignatedSuccessor && k.tenureQuarters >= 4);
+        if (cand) state = designateSuccessor(state, cand.id);
+      }
+    }
+
     if (state.pendingEvent) {
       const choiceId = chooseAction(state, strategy);
       state = resolveChoice(state, choiceId);
@@ -180,6 +203,7 @@ function summarizeBatch(
   // Category rollup: Bankrupt vs Voluntary Closure vs Exit (for easy comparison with TSR/TDB stats)
   const bankruptSum =
     (endings.bankrupt_cash ?? 0) +
+    (endings.bankrupt_kuroji ?? 0) +
     (endings.bankrupt_debt ?? 0) +
     (endings.bankrupt_chain ?? 0);
   const closureSum =

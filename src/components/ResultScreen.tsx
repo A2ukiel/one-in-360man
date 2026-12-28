@@ -138,9 +138,9 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
       )}
 
       <div className="result-section">
-        <h3>同期創業4社のその後（{ending.yearsSurvived}年目時点）</h3>
+        <h3>業界ネットワークのその後（{ending.yearsSurvived}年目時点）</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-          {company.peers.map((p) => {
+          {company.network.slice(0, 6).map((p) => {
             const tagClass =
               p.status === 'active' || p.status === 'growing'
                 ? 'alive'
@@ -149,9 +149,11 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                 : 'dead';
             const statusText =
               p.status === 'active'
-                ? '現在も営業中'
+                ? '営業中'
                 : p.status === 'growing'
                 ? '急成長中'
+                : p.status === 'struggling'
+                ? '業績悪化'
                 : `${p.endYear}年目・${p.endReason}`;
             return (
               <div key={p.id} className="peer-row">

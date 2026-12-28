@@ -6,6 +6,7 @@ import {
 import { GAME_EVENTS } from '../data/events';
 import { MACRO_EVENTS, MACRO_LIST } from '../data/macros';
 import type {
+  ActiveActionId,
   ActiveMacro,
   ActiveModifier,
   BusinessArchetype,
@@ -18,7 +19,6 @@ import type {
   GameEvent,
   GenreId,
   LastOutcomeCard,
-  PeerCompany,
   Quarter,
   QuarterlyStanceId,
   SourceCitation,
@@ -26,6 +26,22 @@ import type {
   Stats,
   TimelineEntry,
 } from '../types/game';
+import {
+  applyEventCashToFinance,
+  computeCashStat,
+  computeDebtLevel,
+  createInitialFinance,
+  executeLoanApplication,
+  getTotalDebt,
+  nextLoanId,
+  runQuarterlyFinance,
+} from './finance';
+import {
+  createInitialKeymen,
+  createInitialNetwork,
+  generateKeyPerson,
+  simulateNetworkAndKeymenOneQuarter,
+} from './network';
 
 const BASE_CALENDAR_YEAR = 2026;
 
@@ -51,10 +67,6 @@ function pickWeighted<T extends { weight: number }>(items: T[]): T {
   return items[items.length - 1];
 }
 
-/**
- * Dynamically scales outcome weights based on current company stats!
- * Example: statScaling: { trust: 0.8 } with trust=80 adds +48% relative weight.
- */
 function pickScaledOutcome(outcomes: ChoiceOutcome[], stats: Stats): ChoiceOutcome {
   if (outcomes.length === 1) return outcomes[0];
   const scaled = outcomes.map((o) => {
@@ -82,12 +94,14 @@ function uid(prefix: string): string {
 }
 
 export function formatRevenue(manYen: number): string {
-  const v = Math.max(0, Math.round(manYen));
+  const neg = manYen < 0;
+  const v = Math.abs(Math.round(manYen));
+  const prefix = neg ? '-' : '';
   if (v >= 10000) {
     const oku = v / 10000;
-    return `${oku.toFixed(oku >= 10 ? 1 : 2)}億円`;
+    return `${prefix}${oku.toFixed(oku >= 10 ? 1 : 2)}億円`;
   }
-  return `${v.toLocaleString()}万円`;
+  return `${prefix}${v.toLocaleString()}万円`;
 }
 
 export function getDebtLabel(debt: DebtLevel): string {
@@ -150,11 +164,23 @@ export const ENDING_CATALOG: Record<
     badge: '破産・倒産',
     tone: 'bad',
     defaultSummary:
-      '運転資金が底を突き、支払いが不能に。夢と情熱だけでは越えられないキャッシュフローの壁に阻まれ、会社は静かに幕を閉じた。',
+      '現預金が底を突き、支払いが不能に。夢と情熱だけでは越えられないキャッシュフローの壁に阻まれ、会社は静かに幕を閉じた。',
     citation: {
       source: '東京商工リサーチ「全国企業倒産状況」（2025年）',
-      fact: '2025年の法的倒産は10,300件（負債1億円未満76.7%・不況型84.2%）。設立10年未満では販売不振70.3%・放漫経営11.0%。（※なお「黒字倒産35.7%」は民間解説参考値であり公的統計直接値ではない）',
+      fact: '2025年の法的倒産は10,300件（負債1億円未満76.7%・不況型84.2%）。設立10年未満では販売不振70.3%・放漫経営11.0%が突出する。',
       evidenceLevel: 'primary',
+    },
+  },
+  bankrupt_kuroji: {
+    title: '黒字倒産（運転資金ショート）',
+    badge: '黒字倒産',
+    tone: 'bad',
+    defaultSummary:
+      '直近決算は営業黒字だったにもかかわらず、売掛金の回収サイトや借入元本返済・納税のキャッシュアウトが重なり通帳が枯渇。利益と現金は別物であることを痛感する幕切れとなった。',
+    citation: {
+      source: '日本政策金融公庫「小企業の経営指標調査」（2024・2025年度）※黒字倒産比率は民間参考値',
+      fact: 'BtoB・ITの売掛金回収サイト中央値は1.1〜1.3か月。売上急増期ほど運転資本が膨張し、黒字でも現金が尽きる「勘定合って銭足らず」が起きる。',
+      evidenceLevel: 'calibrated',
     },
   },
   bankrupt_chain: {
@@ -212,8 +238,8 @@ export const ENDING_CATALOG: Record<
     defaultSummary:
       '築き上げた信用と技術は本物だったが、次世代へ繋ぐ後継者が見つからず自分の代で幕引き。現代日本を象徴する結末となった。',
     citation: {
-      source: '東京商工リサーチ「休廃業・解散企業動向調査」（2025年）',
-      fact: '休廃業企業の代表者平均年齢は74.9歳（60代以上が90.6%）。中小企業全体の後継者不在率も50.8〜53%と過半数が未定の状態にある。',
+      source: '帝国データバンク「全国『後継者不在率』動向調査」（2026年11月）',
+      fact: '全国の後継者不在率は49.2%だが、従業員5人以下では62.0%（サービス67.5%・建設67.1%）と依然深刻。一方、親族外の「内部昇格（社内承継）」が35.1%へ台頭している。',
       evidenceLevel: 'primary',
     },
   },
@@ -289,27 +315,6 @@ function buildEndingResult(
   };
 }
 
-function generatePeers(excludeName: string): PeerCompany[] {
-  const usedNames = new Set<string>([excludeName]);
-  const peers: PeerCompany[] = [];
-  for (let i = 0; i < 4; i++) {
-    const arch = pickWeighted(ARCHETYPES);
-    let name = pickRandom(arch.namePool);
-    if (usedNames.has(name)) {
-      name = `${name} 2号`;
-    }
-    usedNames.add(name);
-    peers.push({
-      id: uid('peer'),
-      name,
-      archetypeName: arch.name,
-      genre: arch.genre,
-      status: 'active',
-    });
-  }
-  return peers;
-}
-
 export function createNewCompany(genre: GenreId): CompanyState {
   const pool =
     genre === 'random'
@@ -320,34 +325,61 @@ export function createNewCompany(genre: GenreId): CompanyState {
   const location = LOCATIONS[pickRandom(archetype.allowedLocations)];
   const name = pickRandom(archetype.namePool);
 
+  const founderAge = randInt(origin.initialAgeRange[0], origin.initialAgeRange[1]);
+  // 公庫2026: 斯業経験あり80.5%・平均15.0年
+  const founderExperienceYears =
+    Math.random() < 0.8 ? randInt(4, Math.min(22, Math.max(6, founderAge - 22))) : randInt(0, 2);
+
+  const expBonus = founderExperienceYears >= 10 ? 5 : founderExperienceYears <= 2 ? -5 : 0;
+
+  const annualRevenue = Math.round(
+    archetype.baseRevenue * origin.revenueMod * location.revenueMod * (0.9 + Math.random() * 0.2)
+  );
+  const keymen = createInitialKeymen(archetype, origin);
+  const employees = Math.max(origin.initialEmployees, 1 + keymen.length);
+  const finance = createInitialFinance(
+    archetype,
+    origin,
+    location,
+    annualRevenue,
+    employees,
+    keymen
+  );
+  const debtLevel = computeDebtLevel(getTotalDebt(finance.loans), annualRevenue);
+  const cashStat = computeCashStat(finance.cashBalance, finance.runwayMonths);
+
   const stats: Stats = {
-    cash: clamp(
-      archetype.baseStats.cash + (origin.statMod.cash ?? 0) + (location.statMod.cash ?? 0) + randInt(-14, 8),
-      10,
-      88
-    ),
+    cash: cashStat,
     trust: clamp(
-      archetype.baseStats.trust + (origin.statMod.trust ?? 0) + (location.statMod.trust ?? 0) + randInt(-6, 6),
+      archetype.baseStats.trust +
+        (origin.statMod.trust ?? 0) +
+        (location.statMod.trust ?? 0) +
+        expBonus +
+        randInt(-5, 5),
       15,
       90
     ),
     health: clamp(
-      archetype.baseStats.health + (origin.statMod.health ?? 0) + (location.statMod.health ?? 0) + randInt(-5, 5),
-      38,
+      archetype.baseStats.health +
+        (origin.statMod.health ?? 0) +
+        (location.statMod.health ?? 0) +
+        randInt(-5, 5),
+      40,
       90
     ),
     edge: clamp(
-      archetype.baseStats.edge + (origin.statMod.edge ?? 0) + (location.statMod.edge ?? 0) + randInt(-6, 6),
+      archetype.baseStats.edge +
+        (origin.statMod.edge ?? 0) +
+        (location.statMod.edge ?? 0) +
+        expBonus +
+        randInt(-5, 5),
       20,
       90
     ),
   };
 
-  const founderAge = randInt(origin.initialAgeRange[0], origin.initialAgeRange[1]);
-  const annualRevenue = Math.round(
-    archetype.baseRevenue * origin.revenueMod * location.revenueMod * (0.9 + Math.random() * 0.2)
-  );
-  const peers = generatePeers(name);
+  const network = createInitialNetwork(archetype, name);
+  const entityLabel = finance.entityType === 'corporation' ? '法人' : '個人事業主';
 
   const foundingEntry: TimelineEntry = {
     id: uid('log'),
@@ -356,7 +388,7 @@ export function createNewCompany(genre: GenreId): CompanyState {
     calendarYear: BASE_CALENDAR_YEAR,
     type: 'founding',
     title: `${name}、創業！`,
-    body: `${location.name}にて「${archetype.name}」として開業（${origin.name}・代表${founderAge}歳）。四半期ごとに経営判断を重ね、まずは創業3年・10年の壁を越えられるか。`,
+    body: `${location.name}にて「${archetype.name}」（${entityLabel}）として開業。代表${founderAge}歳（斯業経験${founderExperienceYears}年）、現預金 ${formatRevenue(finance.cashBalance)}・借入 ${formatRevenue(getTotalDebt(finance.loans))}からの船出。`,
     highlight: true,
   };
 
@@ -371,17 +403,21 @@ export function createNewCompany(genre: GenreId): CompanyState {
     totalQuarters: 1,
     calendarYear: BASE_CALENDAR_YEAR,
     founderAge,
+    founderExperienceYears,
     annualRevenue,
     peakRevenue: annualRevenue,
     revenueHistory: [{ year: 1, quarter: 1, revenue: annualRevenue }],
-    employees: origin.initialEmployees,
-    debtLevel: origin.initialDebt,
+    employees,
+    debtLevel,
     stats,
     lastDeltas: {},
+    finance,
+    keymen,
+    network,
+    actionUsedThisQuarter: false,
     activeMacro: null,
     delayedEffects: [],
     activeModifiers: [],
-    peers,
     history: [foundingEntry],
     flags: origin.id === 'vc_seed' ? ['vc_backed'] : [],
     seenEvents: [],
@@ -393,96 +429,12 @@ export function createNewCompany(genre: GenreId): CompanyState {
   };
 }
 
-function simulatePeersOneQuarter(
-  peers: PeerCompany[],
-  newYear: number,
-  newQuarter: Quarter,
-  activeMacro: ActiveMacro | null
-): PeerCompany[] {
-  const macroRisk = activeMacro ? MACRO_EVENTS[activeMacro.id].peerRiskMod : 1.0;
-
-  return peers.map((peer) => {
-    if (peer.status !== 'active' && peer.status !== 'growing') {
-      return peer;
-    }
-
-    // Calibrated quarterly hazard rates aligned with Deep Research 0-year cohort curves
-    let baseHazard = 0.014;
-    if (newYear <= 2) baseHazard = 0.028;
-    else if (newYear <= 5) baseHazard = 0.019;
-    else if (newYear <= 10) baseHazard = 0.013;
-
-    if (peer.genre === 'food_service') baseHazard *= 1.55;
-    if (peer.genre === 'btob_craft') baseHazard *= 0.55;
-    if (peer.status === 'growing') baseHazard *= 0.65;
-
-    const failProb = Math.min(0.14, baseHazard * macroRisk);
-    const r = Math.random();
-
-    if (r < failProb) {
-      // TSR 2025: 休廃業・解散 (86.7%) vs 法的倒産 (13.3%) — in early years slightly higher bankruptcy share
-      const voluntaryChance = newYear >= 6 ? 0.82 : 0.62;
-      if (Math.random() < voluntaryChance) {
-        const volReasons =
-          newYear >= 12
-            ? ['後継者不在で廃業', '黒字・自主廃業', '高齢化により解散']
-            : ['赤字見切り廃業', '体力限界・自主廃業', '黒字・自主廃業'];
-        return {
-          ...peer,
-          status: 'closed_voluntary',
-          endYear: newYear,
-          endQuarter: newQuarter,
-          endReason: pickRandom(volReasons),
-        };
-      }
-      const reasons = [
-        '資金ショート倒産',
-        '黒字倒産（資金枯渇）',
-        '人手不足倒産',
-        '債務超過で破産',
-      ];
-      return {
-        ...peer,
-        status: 'closed_bankrupt',
-        endYear: newYear,
-        endQuarter: newQuarter,
-        endReason: pickRandom(reasons),
-      };
-    }
-
-    if (newYear >= 4 && r > 0.991) {
-      if (peer.genre === 'it_startup' && newYear >= 6 && Math.random() < 0.35) {
-        return {
-          ...peer,
-          status: 'ipo',
-          endYear: newYear,
-          endQuarter: newQuarter,
-          endReason: 'IPO上場達成',
-        };
-      }
-      return {
-        ...peer,
-        status: 'exited_ma',
-        endYear: newYear,
-        endQuarter: newQuarter,
-        endReason: '大手へM&A売却',
-      };
-    }
-
-    if (peer.status === 'active' && newYear >= 3 && Math.random() < 0.03) {
-      return { ...peer, status: 'growing' };
-    }
-
-    return peer;
-  });
-}
-
 function selectEventForQuarter(state: CompanyState): GameEvent | null {
-  const hasDeadPeer = state.peers.some(
-    (p) => p.status === 'closed_bankrupt' || p.status === 'closed_voluntary'
+  const hasDeadPeer = state.network.some(
+    (p) => (p.role === 'peer' || p.role === 'competitor') && (p.status === 'bankrupt' || p.status === 'closed')
   );
-  const hasAlivePeer = state.peers.some(
-    (p) => p.status === 'active' || p.status === 'growing'
+  const hasAlivePeer = state.network.some(
+    (p) => p.role === 'peer' && (p.status === 'active' || p.status === 'growing')
   );
 
   const eligible = GAME_EVENTS.filter((ev) => {
@@ -531,8 +483,14 @@ function selectEventForQuarter(state: CompanyState): GameEvent | null {
 function checkNaturalEndings(state: CompanyState): CompanyState {
   if (state.status === 'ended') return state;
 
-  if (state.stats.cash <= 0) {
-    const type: EndingType = state.debtLevel >= 2 ? 'bankrupt_debt' : 'bankrupt_cash';
+  if (state.finance.cashBalance < 0) {
+    // True 黒字倒産 detection: positive operating profit yet negative cash!
+    const isKuroji = state.finance.lastPL.operatingProfit > 0;
+    const type: EndingType = isKuroji
+      ? 'bankrupt_kuroji'
+      : state.debtLevel >= 2
+      ? 'bankrupt_debt'
+      : 'bankrupt_cash';
     const ending = buildEndingResult(state, type);
     return {
       ...state,
@@ -627,22 +585,44 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
 
   const newHistory = [...prevState.history];
   const newFlags = [...prevState.flags];
+  let currentKeymen = [...prevState.keymen];
 
-  // Succession handoff on new year when founder hits 66+
-  if (isNewYear && newFlags.includes('successor_ready') && newFounderAge >= 66) {
-    newFounderAge = randInt(34, 42);
-    const idx = newFlags.indexOf('successor_ready');
-    if (idx >= 0) newFlags.splice(idx, 1);
-    newHistory.push({
-      id: uid('log'),
-      year: newYear,
-      quarter: newQuarter,
-      calendarYear: newCalendarYear,
-      type: 'milestone',
-      title: '世代交代・新代表就任',
-      body: `次世代の新代表（${newFounderAge}歳）へ完全にバトンが渡された。会社の歴史は新たな章へ。`,
-      highlight: true,
-    });
+  // Internal succession handoff if a designated Keyman or successor_ready exists at age 66+
+  const designated = currentKeymen.find((k) => k.isDesignatedSuccessor);
+  if (isNewYear && newFounderAge >= 66 && (designated || newFlags.includes('successor_ready'))) {
+    if (designated) {
+      newFounderAge = designated.age;
+      currentKeymen = currentKeymen.filter((k) => k.id !== designated.id);
+      newHistory.push({
+        id: uid('log'),
+        year: newYear,
+        quarter: newQuarter,
+        calendarYear: newCalendarYear,
+        type: 'milestone',
+        title: `社内承継・二代目代表「${designated.name}」就任！`,
+        body: `長年会社を支えた${designated.roleLabel}「${designated.name}」（${designated.age}歳）へ正式に代表のバトンを渡した。社史は次世代へ続く。`,
+        highlight: true,
+        citation: {
+          source: '帝国データバンク「全国『後継者不在率』動向調査」（2026年11月）',
+          fact: '親族外の役員・従業員への「内部昇格（社内承継）」は35.1%に達し、同族承継（35.8%）と完全に並ぶ水準となっている。',
+          evidenceLevel: 'primary',
+        },
+      });
+    } else {
+      newFounderAge = randInt(36, 44);
+      const idx = newFlags.indexOf('successor_ready');
+      if (idx >= 0) newFlags.splice(idx, 1);
+      newHistory.push({
+        id: uid('log'),
+        year: newYear,
+        quarter: newQuarter,
+        calendarYear: newCalendarYear,
+        type: 'milestone',
+        title: '世代交代・新代表就任',
+        body: `次世代の新代表（${newFounderAge}歳）へ完全にバトンが渡された。会社の歴史は新たな章へ。`,
+        highlight: true,
+      });
+    }
   }
 
   // 1. Macro shock update / roll
@@ -689,7 +669,7 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     }
   }
 
-  // 2. Process active modifiers
+  // 2. Active modifiers
   const modDelta: StatDelta = { cash: 0, trust: 0, health: 0, edge: 0 };
   let modRevenueDrift = 0;
   const remainingModifiers: ActiveModifier[] = [];
@@ -704,7 +684,7 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     }
   }
 
-  // 3. Process delayed effects (ROLL ON LANDING using live stats — ZERO SPOILERS!)
+  // 3. Delayed effects (ROLL ON LANDING — ZERO SPOILERS)
   const remainingDelayed: DelayedEffect[] = [];
   let delayedDelta: StatDelta = { cash: 0, trust: 0, health: 0, edge: 0 };
   let delayedRevMult = 1;
@@ -756,66 +736,40 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     }
   }
 
-  // 4. Quarterly organic drift (distinct trust vs edge roles + employee scale exposure)
+  // 4. Simulate 10-company industry network & keymen
+  const netTick = simulateNetworkAndKeymenOneQuarter(
+    { ...prevState, keymen: currentKeymen },
+    newYear,
+    newQuarter,
+    newCalendarYear,
+    activeMacro
+  );
+  newHistory.push(...netTick.extraLogs);
+
+  // 5. Non-financial stat organic drift
   const arch = prevState.archetype;
   const s = prevState.stats;
-  const delta: StatDelta = { cash: 0, trust: 0, health: 0, edge: 0 };
+  const drift: StatDelta = { trust: 0, health: 0, edge: 0 };
 
-  const businessStrength = (s.trust * 0.45 + s.edge * 0.55 - 45) / 11;
-  let phaseCashDrift = 0;
-  if (newYear <= 2) {
-    phaseCashDrift = -arch.earlyCashBurn * 1.5;
-  } else if (newYear === 3) {
-    phaseCashDrift = -arch.earlyCashBurn * 0.55;
-  } else {
-    phaseCashDrift =
-      arch.genre === 'btob_craft'
-        ? 1.1
-        : arch.genre === 'food_service'
-        ? -0.35
-        : arch.genre === 'it_startup'
-        ? 0.1
-        : 0.35;
-  }
-
-  // Single clean debt drag (no duplicate loan modifier!)
-  const debtDrag = prevState.debtLevel * -1.25;
-  delta.cash = Math.round(
-    businessStrength + phaseCashDrift + debtDrag + (Math.random() * 4 - 2)
-  );
-
-  // Trust drifts gently with edge
-  delta.trust =
-    s.edge >= 52 ? (Math.random() < 0.65 ? 1 : 0) : s.edge < 32 ? -1 : 0;
-
-  // Health wear
+  drift.trust = s.edge >= 52 ? (Math.random() < 0.65 ? 1 : 0) : s.edge < 32 ? -1 : 0;
   const ageWear = newFounderAge >= 60 ? 0.6 : 0;
-  const naturalRest = s.cash >= 52 && Math.random() < 0.55 ? 1 : 0;
-  delta.health =
-    -Math.round(arch.healthWear * 0.75 + ageWear + (Math.random() < 0.25 ? 1 : 0)) + naturalRest;
-
-  // Edge decays slower once established
+  const keymanRelief = netTick.keymen.length > 0 ? 1 : 0;
+  drift.health =
+    -Math.round(arch.healthWear * 0.75 + ageWear + (Math.random() < 0.25 ? 1 : 0)) + keymanRelief;
   const decayScale = newYear >= 4 ? (arch.genre === 'it_startup' ? 0.7 : 0.5) : 0.75;
-  delta.edge = Math.random() < arch.edgeDecay * decayScale * 0.55 ? -1 : 0;
+  drift.edge = Math.random() < arch.edgeDecay * decayScale * 0.55 ? -1 : 0;
 
-  // Macro shock impact (high Trust cushions negative macro hits; large payroll increases crisis exposure)
   if (activeMacro) {
     const mDef = MACRO_EVENTS[activeMacro.id];
     const sens = arch.macroSensitivity[activeMacro.id];
     if (sens !== 0) {
       const sign = sens > 0 ? 1 : -1;
       const mag = Math.abs(sens) === 2 ? 1.35 : 0.75;
-      let cashHit = Math.round((mDef.baseQuarterImpact.cash ?? 0) * sign * mag);
-      if (cashHit < 0) {
-        if (s.trust >= 65) cashHit += 1; // Trust buffers recession!
-        if (prevState.employees >= 8 && mDef.tone === 'crisis') cashHit -= 1; // Scale fixed-cost exposure!
-      }
-      delta.cash = (delta.cash ?? 0) + cashHit;
-      delta.trust = (delta.trust ?? 0) + Math.round((mDef.baseQuarterImpact.trust ?? 0) * sign * mag);
-      delta.edge = (delta.edge ?? 0) + Math.round((mDef.baseQuarterImpact.edge ?? 0) * sign * mag);
+      drift.trust = (drift.trust ?? 0) + Math.round((mDef.baseQuarterImpact.trust ?? 0) * sign * mag);
+      drift.edge = (drift.edge ?? 0) + Math.round((mDef.baseQuarterImpact.edge ?? 0) * sign * mag);
       if (mDef.baseQuarterImpact.health) {
-        delta.health =
-          (delta.health ?? 0) +
+        drift.health =
+          (drift.health ?? 0) +
           (mDef.id === 'labor_shortage'
             ? Math.round(mDef.baseQuarterImpact.health * sign * mag)
             : Math.round(mDef.baseQuarterImpact.health));
@@ -823,58 +777,109 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     }
   }
 
-  const totalDelta: StatDelta = {
-    cash: (delta.cash ?? 0) + (modDelta.cash ?? 0) + (delayedDelta.cash ?? 0),
-    trust: (delta.trust ?? 0) + (modDelta.trust ?? 0) + (delayedDelta.trust ?? 0),
-    health: (delta.health ?? 0) + (modDelta.health ?? 0) + (delayedDelta.health ?? 0),
-    edge: (delta.edge ?? 0) + (modDelta.edge ?? 0) + (delayedDelta.edge ?? 0),
-  };
+  const nextTrust = clamp(s.trust + (drift.trust ?? 0) + (modDelta.trust ?? 0) + (delayedDelta.trust ?? 0), 0, 100);
+  const nextHealth = clamp(s.health + (drift.health ?? 0) + (modDelta.health ?? 0) + (delayedDelta.health ?? 0), 0, 100);
+  const nextEdge = clamp(s.edge + (drift.edge ?? 0) + (modDelta.edge ?? 0) + (delayedDelta.edge ?? 0), 0, 100);
 
-  const nextStats: Stats = {
-    cash: clamp(s.cash + (totalDelta.cash ?? 0), 0, 100),
-    trust: clamp(s.trust + (totalDelta.trust ?? 0), 0, 100),
-    health: clamp(s.health + (totalDelta.health ?? 0), 0, 100),
-    edge: clamp(s.edge + (totalDelta.edge ?? 0), 0, 100),
-  };
-
-  // Edge primarily drives revenue growth rate!
+  // 6. Revenue update (driven by edge, trust, macro, network shocks, and early ramp)
+  const earlyRamp = newYear === 1 ? 0.92 : newYear === 2 ? 0.98 : 1.01;
+  const macroRevMod = activeMacro ? arch.macroSensitivity[activeMacro.id] * 0.035 : 0;
   const revGrowth =
-    1 +
-    (nextStats.edge - 48) / 700 +
-    (nextStats.trust - 50) / 1600 +
-    (activeMacro ? arch.macroSensitivity[activeMacro.id] * 0.02 : 0) +
+    earlyRamp +
+    (nextEdge - 48) / 550 +
+    (nextTrust - 50) / 1400 +
+    macroRevMod +
     modRevenueDrift +
-    (Math.random() * 0.03 - 0.015);
+    (Math.random() * 0.04 - 0.02);
+
   const nextRevenue = Math.max(
-    150,
-    Math.round(prevState.annualRevenue * revGrowth * delayedRevMult)
+    180,
+    Math.round(prevState.annualRevenue * clamp(revGrowth * 100, 72, 130) / 100 * delayedRevMult * netTick.revenueShockMult)
   );
   const nextPeak = Math.max(prevState.peakRevenue, nextRevenue);
 
-  let nextEmployees = Math.max(1, prevState.employees + delayedEmpDelta);
-  if (isNewYear) {
-    if (nextRevenue > prevState.annualRevenue * 1.08 && nextStats.cash > 52 && Math.random() < 0.4) {
-      nextEmployees += 1;
-    } else if (nextStats.cash < 25 && nextEmployees > 1 && Math.random() < 0.35) {
-      nextEmployees -= 1;
-    }
+  let nextEmployees = Math.max(
+    1 + netTick.keymen.length,
+    prevState.employees + delayedEmpDelta + netTick.employeesDelta
+  );
+  if (isNewYear && nextRevenue > prevState.annualRevenue * 1.1 && prevState.finance.cashBalance > 300 && Math.random() < 0.35) {
+    nextEmployees += 1;
   }
 
-  let nextDebt = clamp(prevState.debtLevel + delayedDebtDelta, 0, 3) as DebtLevel;
-  if (isNewYear && nextDebt > 0 && nextStats.cash >= 62 && Math.random() < 0.5) {
-    nextDebt = (nextDebt - 1) as DebtLevel;
+  // 7. REAL PL & CASHFLOW CALCULATION!
+  const abstractCashImpulse = (modDelta.cash ?? 0) + (delayedDelta.cash ?? 0);
+  const finStep = runQuarterlyFinance(
+    {
+      ...prevState,
+      year: newYear,
+      employees: nextEmployees,
+      keymen: netTick.keymen,
+      stats: { ...prevState.stats, trust: nextTrust, health: nextHealth, edge: nextEdge },
+    },
+    nextRevenue,
+    newQuarter,
+    activeMacro,
+    abstractCashImpulse
+  );
+
+  // Apply real bad debt loss & safety kyosai emergency loan + delayed debt
+  let finalFinance = {
+    ...finStep.finance,
+    cashBalance: Math.round(finStep.finance.cashBalance + netTick.badDebtCashHit + netTick.kyosaiEmergencyLoan),
+  };
+  if (netTick.kyosaiEmergencyLoan > 0) {
+    finalFinance = {
+      ...finalFinance,
+      loans: [
+        ...finalFinance.loans,
+        {
+          id: nextLoanId(),
+          label: '経営セーフティ共済（無利子貸付）',
+          principal: netTick.kyosaiEmergencyLoan,
+          originalPrincipal: netTick.kyosaiEmergencyLoan,
+          annualRate: 0,
+          remainingQuarters: 20,
+          graceQuarters: 2,
+          isVariableRate: false,
+        },
+      ],
+    };
+  }
+  if (delayedDebtDelta !== 0) {
+    const adjusted = applyEventCashToFinance(finalFinance, nextRevenue, 0, delayedDebtDelta);
+    finalFinance = adjusted.finance;
   }
 
-  const nextPeers = simulatePeersOneQuarter(prevState.peers, newYear, newQuarter, activeMacro);
+  const finalDebtLevel = computeDebtLevel(getTotalDebt(finalFinance.loans), nextRevenue);
+  const finalCashStat = computeCashStat(finalFinance.cashBalance, finalFinance.runwayMonths);
+  const totalDelta: StatDelta = {
+    cash: finalCashStat - prevState.stats.cash,
+    trust: nextTrust - prevState.stats.trust,
+    health: nextHealth - prevState.stats.health,
+    edge: nextEdge - prevState.stats.edge,
+  };
 
-  // 5. Annual milestones on Q1
+  // 8. Annual Q4 settlement summary log & Q1 milestones
+  if (newQuarter === 4) {
+    const pl = finalFinance.lastPL;
+    newHistory.push({
+      id: uid('log'),
+      year: newYear,
+      quarter: 4,
+      calendarYear: newCalendarYear,
+      type: 'finance',
+      title: `${newYear}期目 本決算サマリー`,
+      body: `年換算売上 ${formatRevenue(nextRevenue)} / Q4営業利益 ${formatRevenue(pl.operatingProfit)} / 納税 ${formatRevenue(pl.taxPaid)} / 現預金 ${formatRevenue(finalFinance.cashBalance)}（ランウェイ${finalFinance.runwayMonths}ヶ月）`,
+    });
+  }
+
   if (isNewYear) {
     const milestoneMap: Record<number, string> = {
-      3: '創業3年の壁を突破！日本の新規開業の多くが消える最初の関門を越えた。',
+      3: '創業3年の壁を突破！日本の新規開業の多くが苦戦する最初の関門を越えた。',
       5: '創業5年達成。事業モデルが定着し、業界で確かな存在感を放ち始めている。',
-      10: '創業10年突破！日本の10年生存率の壁をくぐり抜けた、選ばれし生存企業だ。',
-      20: '創業20年。浮き沈みの激しい時代を生き抜き、確かな歴史を刻んでいる。',
-      30: '創業30年・老舗の仲間入り！日本の企業のわずか数%しか辿り着けない領域だ。',
+      10: '創業10年突破！浮き沈みを乗り越え、揺るぎない歴史を刻み始めた。',
+      20: '創業20年。時代の荒波を生き抜き、確かな老舗の風格を帯びている。',
+      30: '創業30年達成！日本の企業のわずかひと握りしか辿り着けない領域だ。',
       50: '創業半世紀（50年）達成。世代を超えて愛される名門企業となった。',
     };
     if (milestoneMap[newYear]) {
@@ -905,13 +910,21 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
       { year: newYear, quarter: newQuarter, revenue: nextRevenue },
     ],
     employees: nextEmployees,
-    debtLevel: nextDebt,
-    stats: nextStats,
+    debtLevel: finalDebtLevel,
+    stats: {
+      cash: finalCashStat,
+      trust: nextTrust,
+      health: nextHealth,
+      edge: nextEdge,
+    },
     lastDeltas: totalDelta,
+    finance: finalFinance,
+    keymen: netTick.keymen,
+    network: netTick.network,
+    actionUsedThisQuarter: false,
     activeMacro,
     delayedEffects: remainingDelayed,
     activeModifiers: remainingModifiers,
-    peers: nextPeers,
     history: newHistory,
     flags: newFlags,
     lastOutcome: delayedOutcomeCard,
@@ -922,9 +935,9 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     return nextState;
   }
 
-  // 6. Roll event (~65% of quarters, ~92% if critical). Otherwise offer Quarterly Management Stance!
-  const isCritical = nextStats.cash <= 24 || nextStats.health <= 32 || newFounderAge >= 62;
-  const shouldTriggerEvent = isCritical ? Math.random() < 0.92 : Math.random() < 0.65;
+  // 9. Roll event (~68% of quarters, ~92% if critical). Otherwise offer Quarterly Stance!
+  const isCritical = finalCashStat <= 24 || nextHealth <= 32 || newFounderAge >= 62;
+  const shouldTriggerEvent = isCritical ? Math.random() < 0.92 : Math.random() < 0.68;
 
   if (shouldTriggerEvent) {
     const ev = selectEventForQuarter(nextState);
@@ -938,7 +951,6 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     }
   }
 
-  // No dead turns! Let player pick their Quarterly Management Stance
   return {
     ...nextState,
     awaitingStance: true,
@@ -962,40 +974,45 @@ export function applyQuarterlyStance(
   if (stance === 'invest') {
     title = '経営方針：販促・商品磨き';
     body = '余剰資金を商品力と集客の磨き込みに投下。じわじわと競争力と信用が積み上がった。';
-    delta = { cash: -5, edge: 3, trust: 2 };
-    revMult = 1.02;
+    delta = { cash: -4, edge: 3, trust: 2 };
+    revMult = 1.03;
   } else if (stance === 'tighten') {
     title = '経営方針：財務・コスト引き締め';
     body = '無駄な経費を徹底的に見直し、手元のキャッシュフローを改善した。';
-    delta = { cash: 3, health: -2 };
+    delta = { cash: 4, health: -2 };
   } else if (stance === 'rest') {
     title = '経営方針：現場の休養・体制整備';
     body = '無理な稼働を控え、休暇取得と業務整理を優先。心身と組織のコンディションが回復した。';
-    delta = { cash: -4, health: 5 };
+    delta = { cash: -3, health: 6 };
   } else {
-    if (prevState.debtLevel > 0 && prevState.stats.cash >= 40) {
-      title = '経営方針：借入の繰上返済';
-      body = '手元資金の一部を借入の繰上返済に充当！毎期の返済圧力が軽くなり、銀行からの信用も向上した。';
-      delta = { cash: -14, trust: 3 };
+    if (prevState.finance.loans.length > 0 && prevState.finance.cashBalance >= 250) {
+      title = '経営方針：借入の一部繰上返済';
+      body = '手元資金の一部を借入返済に充当！返済圧力が軽くなり、銀行からの信用も向上した。';
+      delta = { cash: -10, trust: 3 };
       debtDelta = -1;
     } else {
       title = '経営方針：内部留保・堅実運転';
       body = '大きな波風を立てず堅実に本業を回し、小さくキャッシュと余力を積み上げた。';
-      delta = { cash: 1, health: 1 };
+      delta = { cash: 2, health: 1 };
     }
   }
 
+  const nextRevenue = Math.max(180, Math.round(prevState.annualRevenue * revMult));
+  const finUp = applyEventCashToFinance(
+    prevState.finance,
+    nextRevenue,
+    delta.cash ?? 0,
+    debtDelta
+  );
+
   const nextStats: Stats = {
-    cash: clamp(prevState.stats.cash + (delta.cash ?? 0), 0, 100),
+    cash: finUp.cashStat,
     trust: clamp(prevState.stats.trust + (delta.trust ?? 0), 0, 100),
     health: clamp(prevState.stats.health + (delta.health ?? 0), 0, 100),
     edge: clamp(prevState.stats.edge + (delta.edge ?? 0), 0, 100),
   };
 
-  const nextRevenue = Math.max(150, Math.round(prevState.annualRevenue * revMult));
   const nextPeak = Math.max(prevState.peakRevenue, nextRevenue);
-  const nextDebt = clamp(prevState.debtLevel + debtDelta, 0, 3) as DebtLevel;
-
   const updatedRevHistory =
     prevState.revenueHistory.length > 0
       ? [
@@ -1009,7 +1026,8 @@ export function applyQuarterlyStance(
     annualRevenue: nextRevenue,
     peakRevenue: nextPeak,
     revenueHistory: updatedRevHistory,
-    debtLevel: nextDebt,
+    debtLevel: finUp.debtLevel,
+    finance: finUp.finance,
     stats: nextStats,
     lastDeltas: delta,
     awaitingStance: false,
@@ -1036,10 +1054,287 @@ export function applyQuarterlyStance(
   return checkNaturalEndings(nextState);
 }
 
-/**
- * Fast-forward up to N quarters (for Year 6+ pacing acceleration).
- * Automatically handles quiet stances and pauses immediately on any event, delayed reveal, or ending.
- */
+/** Active Player Actions from Finance / Org & Network Tabs (1 per quarter) */
+export function performActiveAction(
+  prevState: CompanyState,
+  action: ActiveActionId
+): CompanyState {
+  if (prevState.status === 'ended' || prevState.actionUsedThisQuarter) {
+    return prevState;
+  }
+
+  let next = { ...prevState, actionUsedThisQuarter: true };
+  let logTitle = '';
+  let logBody = '';
+  let logType: TimelineEntry['type'] = 'finance';
+  let citation: SourceCitation | undefined;
+
+  if (action === 'apply_loan') {
+    const res = executeLoanApplication(prevState);
+    next = {
+      ...next,
+      finance: res.finance,
+      debtLevel: res.debtLevel,
+      stats: { ...next.stats, cash: res.cashStat },
+    };
+    logTitle = res.logTitle;
+    logBody = res.logBody;
+    citation = {
+      source: '日本政策金融公庫（2026年12月金利）・2026年度新規開業実態調査',
+      fact: '無担保基準利率は3.65〜5.45%帯へ上昇。融資審査では信用力・黒字実績・債務比率が問われる。',
+      evidenceLevel: 'primary',
+    };
+  } else if (action === 'prepay_loan') {
+    if (prevState.finance.loans.length === 0 || prevState.finance.cashBalance < 150) {
+      return prevState;
+    }
+    const sorted = [...prevState.finance.loans].sort((a, b) => b.annualRate - a.annualRate);
+    const payAmt = Math.min(sorted[0].principal, Math.round(prevState.finance.cashBalance * 0.35));
+    sorted[0] = { ...sorted[0], principal: sorted[0].principal - payAmt };
+    const remaining = sorted.filter((l) => l.principal > 0);
+    const nextCash = prevState.finance.cashBalance - payAmt;
+    const nextFin = { ...prevState.finance, cashBalance: nextCash, loans: remaining };
+    const nextDebt = computeDebtLevel(getTotalDebt(remaining), prevState.annualRevenue);
+    const nextCashStat = computeCashStat(nextCash, nextFin.runwayMonths);
+    next = {
+      ...next,
+      finance: nextFin,
+      debtLevel: nextDebt,
+      stats: { ...next.stats, cash: nextCashStat, trust: clamp(next.stats.trust + 4, 0, 100) },
+    };
+    logTitle = `借入 ${payAmt.toLocaleString()}万円を繰上返済`;
+    logBody = '金利の高い融資枠を優先的に圧縮し、将来の利払い負担を軽減した。';
+  } else if (action === 'incorporate') {
+    if (prevState.finance.entityType === 'corporation' || prevState.finance.cashBalance < 60) {
+      return prevState;
+    }
+    const nextCash = prevState.finance.cashBalance - 30;
+    const nextFin = {
+      ...prevState.finance,
+      entityType: 'corporation' as const,
+      cashBalance: nextCash,
+    };
+    next = {
+      ...next,
+      finance: nextFin,
+      stats: {
+        ...next.stats,
+        cash: computeCashStat(nextCash, nextFin.runwayMonths),
+        trust: clamp(next.stats.trust + 8, 0, 100),
+      },
+    };
+    logTitle = '法人成り（株式会社化）を完了！';
+    logBody =
+      '設立費用30万円を投じて法人化。社会的信用と融資枠・M&A対応力が向上したが、社会保険料の会社負担（約15%）が毎月発生する。';
+    citation = {
+      source: '協会けんぽ（令和8年4月改定）・国税庁「令和8年度税制改正」',
+      fact: '法人化すると赤字でも役員報酬・給与に対し約14.55〜15.36%の社会保険料会社負担が発生し、2027〜2028年の個人限定インボイス3割特例も対象外となる。',
+      evidenceLevel: 'primary',
+    };
+  } else if (action === 'toggle_kyosai') {
+    const enroll = !prevState.finance.safetyKyosai;
+    const nextFin = { ...prevState.finance, safetyKyosai: enroll };
+    next = { ...next, finance: nextFin };
+    logTitle = enroll ? '経営セーフティ共済へ加入！' : '経営セーフティ共済を解約';
+    logBody = enroll
+      ? '毎四半期12万円の掛金で積立開始。主要取引先が倒産した際、無利子緊急貸付で連鎖倒産を防げる。'
+      : '掛金の支出を停止した。取引先倒産時のセーフティネットは無効になる。';
+    citation = {
+      source: '中小機構（2026年3月末）・令和6年度税制改正',
+      fact: '約67万社が加入する連鎖倒産防止制度。2024年10月以降は解約後2年以内の再加入掛金が損金不算入となり、継続保有が重視される。',
+      evidenceLevel: 'primary',
+    };
+  } else if (action === 'hire_keyman') {
+    if (prevState.keymen.length >= 3 || prevState.finance.cashBalance < 80) {
+      return prevState;
+    }
+    const cost = 60;
+    const newKp = generateKeyPerson(prevState.archetype);
+    const nextCash = prevState.finance.cashBalance - cost;
+    const nextFin = { ...prevState.finance, cashBalance: nextCash };
+    next = {
+      ...next,
+      finance: nextFin,
+      keymen: [...prevState.keymen, newKp],
+      employees: prevState.employees + 1,
+      stats: {
+        ...next.stats,
+        cash: computeCashStat(nextCash, nextFin.runwayMonths),
+        edge: clamp(next.stats.edge + 4, 0, 100),
+      },
+    };
+    logType = 'org';
+    logTitle = `キーマン採用：${newKp.roleLabel}「${newKp.name}」が入社！`;
+    logBody = `採用費 ${cost}万円で即戦力（スキル${newKp.skill}・${newKp.trait}）を迎え入れた。四半期報酬は ${newKp.salaryPerQuarter}万円。`;
+    citation = {
+      source: 'マイナビ「中途採用状況調査2026年版（2025年実績）」',
+      fact: '従業員3〜50人企業の年間中途採用費平均は103.9万円、求人広告単価は25〜39万円、人材紹介は理論年収の30〜35%が相場。',
+      evidenceLevel: 'primary',
+    };
+  } else if (action === 'credit_check') {
+    if (prevState.finance.cashBalance < 20) return prevState;
+    const cost = 15;
+    let warnedNames: string[] = [];
+    const updatedNet = prevState.network.map((c) => {
+      if (c.role === 'client' && c.status !== 'bankrupt' && c.status !== 'closed') {
+        const risky = c.financialHealth <= 40;
+        if (risky) {
+          warnedNames.push(c.name);
+          // Proactively trim exposure!
+          return {
+            ...c,
+            insolvencySuspected: true,
+            revenueShare: Math.max(0.08, Number((c.revenueShare * 0.7).toFixed(2))),
+          };
+        }
+      }
+      return c;
+    });
+    const nextCash = prevState.finance.cashBalance - cost;
+    next = {
+      ...next,
+      finance: { ...prevState.finance, cashBalance: nextCash },
+      network: updatedNet,
+    };
+    logType = 'org';
+    logTitle =
+      warnedNames.length > 0
+        ? `与信調査で警戒信号！${warnedNames.join('・')}の与信枠を縮小`
+        : '主要取引先の与信調査を実施（異常なし）';
+    logBody =
+      warnedNames.length > 0
+        ? '債務超過の兆候を早期察知し、取引依存度と売掛金リスクを先手で引き下げた！'
+        : '調査費15万円で主要取引先の財務状況を確認。現時点で危険な兆候は見られなかった。';
+    citation = {
+      source: '東京商工リサーチ「倒産企業の財務データ分析」（2025年）',
+      fact: '2025年倒産企業の71.1%は倒産直前の最新決算期ですでに債務超過に陥っていた。定期的な与信確認が連鎖倒産を防ぐ。',
+      evidenceLevel: 'primary',
+    };
+  } else if (action === 'diversify_clients') {
+    if (prevState.finance.cashBalance < 40) return prevState;
+    const cost = 30;
+    const nextCash = prevState.finance.cashBalance - cost;
+    // Lower top client concentration slightly & boost revenue
+    const updatedNet = prevState.network.map((c) =>
+      c.role === 'client' && c.revenueShare > 0.25
+        ? { ...c, revenueShare: Number(Math.max(0.18, c.revenueShare - 0.08).toFixed(2)) }
+        : c
+    );
+    const nextRev = Math.round(prevState.annualRevenue * 1.05);
+    next = {
+      ...next,
+      annualRevenue: nextRev,
+      peakRevenue: Math.max(prevState.peakRevenue, nextRev),
+      finance: { ...prevState.finance, cashBalance: nextCash },
+      network: updatedNet,
+      stats: {
+        ...next.stats,
+        health: clamp(next.stats.health - 3, 0, 100),
+        trust: clamp(next.stats.trust + 3, 0, 100),
+      },
+    };
+    logType = 'org';
+    logTitle = '新規販路開拓を実施！1社依存度を低減';
+    logBody =
+      '営業費30万円を投じて新規顧客を開拓。売上が5%伸び、最大取引先への依存リスクが軽減された。';
+    citation = {
+      source: '2020年版中小企業白書（25,249社分析）',
+      fact: '最大取引先依存度を30〜50%に抑えつつ販売先数を増やすハイブリッド戦略が、10年間の売上成長率で最も高い成果を示している。',
+      evidenceLevel: 'primary',
+    };
+  }
+
+  return checkNaturalEndings({
+    ...next,
+    history: [
+      ...next.history,
+      {
+        id: uid('log'),
+        year: next.year,
+        quarter: next.quarter,
+        calendarYear: next.calendarYear,
+        type: logType,
+        title: logTitle,
+        body: logBody,
+        citation,
+      },
+    ],
+  });
+}
+
+/** Care for a specific named keyman (1-on-1 & bonus) */
+export function careForKeyman(prevState: CompanyState, keymanId: string): CompanyState {
+  if (prevState.status === 'ended' || prevState.actionUsedThisQuarter || prevState.finance.cashBalance < 30) {
+    return prevState;
+  }
+  const kp = prevState.keymen.find((k) => k.id === keymanId);
+  if (!kp) return prevState;
+
+  const cost = 25;
+  const nextCash = prevState.finance.cashBalance - cost;
+  const nextKeymen = prevState.keymen.map((k) =>
+    k.id === keymanId
+      ? {
+          ...k,
+          loyalty: clamp(k.loyalty + 18, 0, 100),
+          burnout: clamp(k.burnout - 20, 0, 100),
+        }
+      : k
+  );
+
+  return {
+    ...prevState,
+    actionUsedThisQuarter: true,
+    finance: { ...prevState.finance, cashBalance: nextCash },
+    keymen: nextKeymen,
+    history: [
+      ...prevState.history,
+      {
+        id: uid('log'),
+        year: prevState.year,
+        quarter: prevState.quarter,
+        calendarYear: prevState.calendarYear,
+        type: 'org',
+        title: `1on1・特別賞与：「${kp.name}」のモチベーション回復`,
+        body: `特別賞与25万円と面談を実施。忠誠度が大きく上がり、疲弊も軽減された。`,
+      },
+    ],
+  };
+}
+
+/** Designate a keyman as official internal successor */
+export function designateSuccessor(prevState: CompanyState, keymanId: string): CompanyState {
+  const kp = prevState.keymen.find((k) => k.id === keymanId);
+  if (!kp || kp.tenureQuarters < 4) return prevState;
+
+  const nextKeymen = prevState.keymen.map((k) => ({
+    ...k,
+    isDesignatedSuccessor: k.id === keymanId,
+  }));
+  const flags = prevState.flags.includes('successor_ready')
+    ? prevState.flags
+    : [...prevState.flags, 'successor_ready'];
+
+  return {
+    ...prevState,
+    keymen: nextKeymen,
+    flags,
+    history: [
+      ...prevState.history,
+      {
+        id: uid('log'),
+        year: prevState.year,
+        quarter: prevState.quarter,
+        calendarYear: prevState.calendarYear,
+        type: 'org',
+        title: `社内承継の後継者に「${kp.name}」を指名！`,
+        body: `${kp.roleLabel}「${kp.name}」を次期代表候補として育成開始。代表が引退年齢を迎えた際、スムーズにバトンを渡せる。`,
+        highlight: true,
+      },
+    ],
+  };
+}
+
 export function advanceFastForward(prevState: CompanyState, maxSteps = 4): CompanyState {
   let current = prevState;
   for (let i = 0; i < maxSteps; i++) {
@@ -1073,19 +1368,29 @@ export function resolveChoice(prevState: CompanyState, choiceId: string): Compan
 
   const outcome = pickScaledOutcome(choice.outcomes, prevState.stats);
 
+  const nextRevenue = outcome.revenueMultiplier
+    ? Math.max(180, Math.round(prevState.annualRevenue * outcome.revenueMultiplier))
+    : prevState.annualRevenue;
+  const nextPeak = Math.max(prevState.peakRevenue, nextRevenue);
+  const nextEmployees = Math.max(
+    1 + prevState.keymen.length,
+    prevState.employees + (outcome.employeesDelta ?? 0)
+  );
+
+  // Convert event's cash & debt deltas into real JPY finance!
+  const finUp = applyEventCashToFinance(
+    prevState.finance,
+    nextRevenue,
+    outcome.statDelta.cash ?? 0,
+    outcome.debtDelta ?? 0
+  );
+
   const nextStats: Stats = {
-    cash: clamp(prevState.stats.cash + (outcome.statDelta.cash ?? 0), 0, 100),
+    cash: finUp.cashStat,
     trust: clamp(prevState.stats.trust + (outcome.statDelta.trust ?? 0), 0, 100),
     health: clamp(prevState.stats.health + (outcome.statDelta.health ?? 0), 0, 100),
     edge: clamp(prevState.stats.edge + (outcome.statDelta.edge ?? 0), 0, 100),
   };
-
-  const nextRevenue = outcome.revenueMultiplier
-    ? Math.max(150, Math.round(prevState.annualRevenue * outcome.revenueMultiplier))
-    : prevState.annualRevenue;
-  const nextPeak = Math.max(prevState.peakRevenue, nextRevenue);
-  const nextEmployees = Math.max(1, prevState.employees + (outcome.employeesDelta ?? 0));
-  const nextDebt = clamp(prevState.debtLevel + (outcome.debtDelta ?? 0), 0, 3) as DebtLevel;
 
   const flagSet = new Set(prevState.flags);
   outcome.addFlags?.forEach((f) => flagSet.add(f));
@@ -1128,7 +1433,8 @@ export function resolveChoice(prevState: CompanyState, choiceId: string): Compan
     peakRevenue: nextPeak,
     revenueHistory: updatedRevHistory,
     employees: nextEmployees,
-    debtLevel: nextDebt,
+    debtLevel: finUp.debtLevel,
+    finance: finUp.finance,
     stats: nextStats,
     lastDeltas: outcome.statDelta,
     delayedEffects: nextDelayed,
@@ -1180,15 +1486,15 @@ export function resolveChoice(prevState: CompanyState, choiceId: string): Compan
 export function buildShareText(state: CompanyState): string {
   if (!state.ending) return '';
   const e = state.ending;
-  const alivePeers = state.peers.filter(
-    (p) => p.status === 'active' || p.status === 'growing'
+  const alivePeers = state.network.filter(
+    (p) => p.role === 'peer' && (p.status === 'active' || p.status === 'growing')
   ).length;
   return [
     `【360万分の1 〜日本の会社生存シミュレーター〜】`,
     `社名：${state.name}（${state.archetype.name} / ${state.origin.name}）`,
     `結末：${e.title}（生存 ${e.yearsSurvived}年 / 同業種内 上位${e.percentileTop}%）`,
-    `最終年商：${formatRevenue(e.finalRevenue)}（最高 ${formatRevenue(e.peakRevenue)}）`,
-    `同期4社のうち同時点での生存：${alivePeers}社`,
+    `最終年商：${formatRevenue(e.finalRevenue)}（最高 ${formatRevenue(e.peakRevenue)} / 現預金 ${formatRevenue(state.finance.cashBalance)}）`,
+    `同期の生存：${alivePeers}社 / キーマン：${state.keymen.length}名`,
     `#360万分の1 #会社生存シミュレーター`,
   ].join('\n');
 }
