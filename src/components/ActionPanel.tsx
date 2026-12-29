@@ -91,7 +91,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({
 
   // 2. Quiet quarter -> Player-driven Quarterly Management Stance (NO DEAD TURNS!)
   if (company.awaitingStance) {
-    const canRepay = company.debtLevel > 0 && company.stats.cash >= 38;
+    const canRepay = company.finance.loans.length > 0 && company.finance.cashBalance >= 250;
     const isShop = company.archetype.isShopStyle;
 
     return (
@@ -146,7 +146,7 @@ export const ActionPanel: React.FC<ActionPanelProps> = ({
                 {canRepay ? '借入の繰上返済' : '内部留保・堅実運転'}
               </div>
               <div className="stance-sub">
-                {canRepay ? '資金-14 / 負債-1 信用+3' : `資金+1 / ${isShop ? '体力' : '組織'}+1`}
+                {canRepay ? '現預金の約3割を元本返済・信用+3' : `資金+2 / ${isShop ? '体力' : '組織'}+1`}
               </div>
             </button>
           </div>

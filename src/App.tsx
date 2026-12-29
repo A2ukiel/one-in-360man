@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Building2, LayoutList, Wallet } from 'lucide-react';
 import { ActionPanel } from './components/ActionPanel';
 import { ArchiveModal } from './components/ArchiveModal';
 import { CompanyDashboard, type PlayTab } from './components/CompanyDashboard';
@@ -117,11 +118,7 @@ export function App() {
 
       {screen === 'play' && company && (
         <>
-          <CompanyDashboard
-            company={company}
-            activeTab={activeTab}
-            onSelectTab={setActiveTab}
-          />
+          <CompanyDashboard company={company} />
 
           {activeTab === 'manage' && (
             <>
@@ -152,6 +149,43 @@ export function App() {
               onDesignateSuccessor={handleDesignateSuccessor}
             />
           )}
+
+          <nav className="bottom-nav" aria-label="画面切替">
+            <button
+              type="button"
+              className={`bottom-nav-btn ${activeTab === 'manage' ? 'active' : ''}`}
+              onClick={() => setActiveTab('manage')}
+            >
+              <LayoutList size={15} />
+              <span>経営</span>
+              {(company.pendingEvent || company.awaitingStance) && activeTab !== 'manage' && (
+                <span className="tab-dot" />
+              )}
+            </button>
+            <button
+              type="button"
+              className={`bottom-nav-btn ${activeTab === 'finance' ? 'active' : ''}`}
+              onClick={() => setActiveTab('finance')}
+            >
+              <Wallet size={15} />
+              <span>財務</span>
+              {(company.finance.runwayMonths < 2.2 || company.finance.lastPL.operatingProfit < 0) && (
+                <span className="tab-dot" />
+              )}
+            </button>
+            <button
+              type="button"
+              className={`bottom-nav-btn ${activeTab === 'org' ? 'active' : ''}`}
+              onClick={() => setActiveTab('org')}
+            >
+              <Building2 size={15} />
+              <span>組織・業界</span>
+              {(company.keymen.some((k) => k.loyalty <= 35 || k.burnout >= 70) ||
+                company.network.some((c) => c.role === 'client' && c.status === 'struggling')) && (
+                <span className="tab-dot" />
+              )}
+            </button>
+          </nav>
         </>
       )}
 

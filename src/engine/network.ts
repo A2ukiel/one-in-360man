@@ -341,20 +341,26 @@ export function simulateNetworkAndKeymenOneQuarter(
         badDebtCashHit -= badDebt;
         revenueShockMult *= Math.max(0.55, 1 - comp.revenueShare * 0.85);
 
-        if (state.finance.safetyKyosai) {
-          kyosaiEmergencyLoan += badDebt;
+        if (state.finance.safetyKyosai && state.finance.safetyKyosaiBalance > 0) {
+          // Real rule: cap interest-free loan at 10x accumulated balance (up to 8,000万円)
+          const maxCover = Math.min(8000, state.finance.safetyKyosaiBalance * 10);
+          const covered = Math.min(badDebt, maxCover);
+          kyosaiEmergencyLoan += covered;
           extraLogs.push({
             id: uid('log'),
             year: newYear,
             quarter: newQuarter,
             calendarYear: newCalendarYear,
             type: 'finance',
-            title: `【取引先倒産】「${comp.name}」が破綻！セーフティ共済が発動`,
-            body: `売掛金 ${badDebt.toLocaleString()}万円が焦げ付いたが、加入していた経営セーフティ共済の無利子貸付 ${badDebt.toLocaleString()}万円で即座に穴埋めし連鎖倒産を回避した！`,
+            title: `【取引先倒産】「${comp.name}」が破綻！セーフティ共済で ${covered.toLocaleString()}万円をカバー`,
+            body:
+              covered >= badDebt
+                ? `売掛金 ${badDebt.toLocaleString()}万円が焦げ付いたが、経営セーフティ共済の無利子貸付（積立${state.finance.safetyKyosaiBalance}万円×10倍枠）で全額穴埋めし連鎖倒産を回避した！`
+                : `売掛金 ${badDebt.toLocaleString()}万円が焦げ付き。共済枠上限 ${covered.toLocaleString()}万円を借り入れたが、差額 ${(badDebt - covered).toLocaleString()}万円は手元資金を直撃した。`,
             highlight: true,
             citation: {
               source: '独立行政法人中小企業基盤整備機構（2026年3月末実績）',
-              fact: '経営セーフティ共済は全国約67万社が加入。取引先倒産時に無担保・無利子で緊急貸付を受けられ、連鎖倒産防止に絶大な効果を発揮する。',
+              fact: '経営セーフティ共済は全国約67万社が加入。取引先倒産時に無担保・無利子で緊急貸付を受けられる（貸付枠は積立残高に連動・上限8,000万円）。',
               evidenceLevel: 'primary',
             },
           });

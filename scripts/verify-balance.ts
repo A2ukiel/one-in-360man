@@ -52,6 +52,9 @@ function chooseAction(state: CompanyState, strategy: AgentStrategy): string {
   if (ev.id === 'ma_offer_good') {
     return Math.random() < 0.4 ? 'accept_ma' : 'reject_ma';
   }
+  if (ev.id === 'dyn_named_ma') {
+    return Math.random() < 0.35 ? 'accept_named_ma' : 'decline_named_ma';
+  }
   if (ev.id === 'ma_offer_rescue') {
     return cash <= 18 && Math.random() < 0.55 ? 'accept_rescue' : 'refuse_rescue';
   }

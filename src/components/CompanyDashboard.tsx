@@ -2,23 +2,20 @@ import React from 'react';
 import {
   Activity,
   AlertTriangle,
-  Building2,
+  CalendarClock,
   HeartHandshake,
-  LayoutList,
   Sparkles,
-  Wallet,
   Zap,
 } from 'lucide-react';
 import { MACRO_EVENTS } from '../data/macros';
 import { formatRevenue } from '../engine/simulator';
 import type { ActiveModifier, CompanyState, StatDelta } from '../types/game';
+import { CompanyStageBanner } from './CompanyStageBanner';
 
 export type PlayTab = 'manage' | 'finance' | 'org';
 
 interface CompanyDashboardProps {
   company: CompanyState;
-  activeTab: PlayTab;
-  onSelectTab: (tab: PlayTab) => void;
 }
 
 const STAT_CONFIG: Array<{
@@ -65,11 +62,7 @@ function formatModSummary(m: ActiveModifier, isShop: boolean): string {
   return parts.length > 0 ? ` ${parts.join('/')}` : '';
 }
 
-export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
-  company,
-  activeTab,
-  onSelectTab,
-}) => {
+export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) => {
   const f = company.finance;
   const pl = f.lastPL;
   const activeMacroDef = company.activeMacro
@@ -92,11 +85,7 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
 
   const isDangerCash = f.runwayMonths < 2.2 || f.cashBalance < 80;
   const isDangerHealth = company.stats.health <= 22;
-
-  const financeAlert = isDangerCash || pl.operatingProfit < 0;
-  const orgAlert =
-    company.keymen.some((k) => k.loyalty <= 35 || k.burnout >= 70) ||
-    company.network.some((c) => c.role === 'client' && c.status === 'struggling');
+  const isKurojiDrain = pl.operatingProfit > 0 && pl.netCashFlow < 0;
 
   const fmtSignedShort = (n: number) => `${n >= 0 ? '+' : ''}${n.toLocaleString()}万`;
 
@@ -104,12 +93,17 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
     <header
       className={`play-top ${isDangerCash || isDangerHealth ? 'danger-alert' : ''}`}
     >
+      <CompanyStageBanner company={company} />
+
       <div className="company-row">
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
             <h1 className="company-name">{company.name}</h1>
             <span className="entity-tag">
               {f.entityType === 'corporation' ? '法人' : '個人'}
+            </span>
+            <span className={`ap-tag mono ${company.actionUsedThisQuarter ? 'used' : ''}`}>
+              AP {company.actionUsedThisQuarter ? '0/1' : '1/1'}
             </span>
           </div>
           <div className="kpi-inline">
@@ -144,6 +138,24 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {isKurojiDrain && (
+        <div className="diag-banner warn">
+          <AlertTriangle size={12} style={{ flexShrink: 0 }} />
+          <span>
+            黒字なのに現金流出中（売掛増・借入返済・納税に注意 → 財務タブを確認）
+          </span>
+        </div>
+      )}
+
+      {!isKurojiDrain && f.estimatedQ4Tax > 0 && company.quarter === 3 && (
+        <div className="diag-banner info">
+          <CalendarClock size={12} style={{ flexShrink: 0 }} />
+          <span>
+            来期Q4の納税見込：約 <strong className="mono">{formatRevenue(f.estimatedQ4Tax)}</strong>（現金を確保してください）
+          </span>
+        </div>
+      )}
 
       {activeMacroDef && company.activeMacro && (
         <div className={`macro-banner ${activeMacroDef.tone}`}>
@@ -210,35 +222,6 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
           ))}
         </div>
       )}
-
-      <nav className="play-tabs" aria-label="画面切替">
-        <button
-          type="button"
-          className={`play-tab ${activeTab === 'manage' ? 'active' : ''}`}
-          onClick={() => onSelectTab('manage')}
-        >
-          <LayoutList size={13} />
-          経営
-        </button>
-        <button
-          type="button"
-          className={`play-tab ${activeTab === 'finance' ? 'active' : ''}`}
-          onClick={() => onSelectTab('finance')}
-        >
-          <Wallet size={13} />
-          財務
-          {financeAlert && <span className="tab-dot" />}
-        </button>
-        <button
-          type="button"
-          className={`play-tab ${activeTab === 'org' ? 'active' : ''}`}
-          onClick={() => onSelectTab('org')}
-        >
-          <Building2 size={13} />
-          組織・業界
-          {orgAlert && <span className="tab-dot" />}
-        </button>
-      </nav>
     </header>
   );
 };

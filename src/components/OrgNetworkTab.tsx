@@ -37,6 +37,13 @@ export const OrgNetworkTab: React.FC<OrgNetworkTabProps> = ({
 
   return (
     <main className="tab-scroll">
+      {company.lastActionToast && (
+        <div className={`action-toast ${company.lastActionToast.tone}`}>
+          <div className="action-toast-title">{company.lastActionToast.title}</div>
+          <div className="action-toast-body">{company.lastActionToast.body}</div>
+        </div>
+      )}
+
       <div className="panel-card">
         <div className="panel-card-head">
           <span>

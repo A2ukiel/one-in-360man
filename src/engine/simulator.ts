@@ -35,7 +35,9 @@ import {
   getTotalDebt,
   nextLoanId,
   runQuarterlyFinance,
+  syncLiquidityMetrics,
 } from './finance';
+import { generateDynamicEvent } from './dynamicEvents';
 import {
   createInitialKeymen,
   createInitialNetwork,
@@ -415,6 +417,8 @@ export function createNewCompany(genre: GenreId): CompanyState {
     keymen,
     network,
     actionUsedThisQuarter: false,
+    lastActionToast: null,
+    lastBadDebtHit: 0,
     activeMacro: null,
     delayedEffects: [],
     activeModifiers: [],
@@ -484,9 +488,12 @@ function checkNaturalEndings(state: CompanyState): CompanyState {
   if (state.status === 'ended') return state;
 
   if (state.finance.cashBalance < 0) {
-    // True 黒字倒産 detection: positive operating profit yet negative cash!
+    // True 連鎖倒産 & 黒字倒産 detection!
+    const isChain = state.lastBadDebtHit < 0;
     const isKuroji = state.finance.lastPL.operatingProfit > 0;
-    const type: EndingType = isKuroji
+    const type: EndingType = isChain
+      ? 'bankrupt_chain'
+      : isKuroji
       ? 'bankrupt_kuroji'
       : state.debtLevel >= 2
       ? 'bankrupt_debt'
@@ -754,8 +761,11 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
   drift.trust = s.edge >= 52 ? (Math.random() < 0.65 ? 1 : 0) : s.edge < 32 ? -1 : 0;
   const ageWear = newFounderAge >= 60 ? 0.6 : 0;
   const keymanRelief = netTick.keymen.length > 0 ? 1 : 0;
+  const trustedTeamBonus = netTick.keymen.some((k) => k.trait === '現場の信頼が厚い') ? 1 : 0;
   drift.health =
-    -Math.round(arch.healthWear * 0.75 + ageWear + (Math.random() < 0.25 ? 1 : 0)) + keymanRelief;
+    -Math.round(arch.healthWear * 0.75 + ageWear + (Math.random() < 0.25 ? 1 : 0)) +
+    keymanRelief +
+    trustedTeamBonus;
   const decayScale = newYear >= 4 ? (arch.genre === 'it_startup' ? 0.7 : 0.5) : 0.75;
   drift.edge = Math.random() < arch.edgeDecay * decayScale * 0.55 ? -1 : 0;
 
@@ -783,9 +793,11 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
 
   // 6. Revenue update (driven by edge, trust, macro, network shocks, and early ramp)
   const earlyRamp = newYear === 1 ? 0.92 : newYear === 2 ? 0.98 : 1.01;
+  const salesAceBonus = netTick.keymen.some((k) => k.trait === '顧客開拓が得意') ? 0.015 : 0;
   const macroRevMod = activeMacro ? arch.macroSensitivity[activeMacro.id] * 0.035 : 0;
   const revGrowth =
     earlyRamp +
+    salesAceBonus +
     (nextEdge - 48) / 550 +
     (nextTrust - 50) / 1400 +
     macroRevMod +
@@ -850,8 +862,10 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     finalFinance = adjusted.finance;
   }
 
-  const finalDebtLevel = computeDebtLevel(getTotalDebt(finalFinance.loans), nextRevenue);
-  const finalCashStat = computeCashStat(finalFinance.cashBalance, finalFinance.runwayMonths);
+  const syncedFinal = syncLiquidityMetrics(finalFinance, nextRevenue);
+  finalFinance = syncedFinal.finance;
+  const finalDebtLevel = syncedFinal.debtLevel;
+  const finalCashStat = syncedFinal.cashStat;
   const totalDelta: StatDelta = {
     cash: finalCashStat - prevState.stats.cash,
     trust: nextTrust - prevState.stats.trust,
@@ -922,6 +936,8 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
     keymen: netTick.keymen,
     network: netTick.network,
     actionUsedThisQuarter: false,
+    lastActionToast: null,
+    lastBadDebtHit: netTick.badDebtCashHit + netTick.kyosaiEmergencyLoan,
     activeMacro,
     delayedEffects: remainingDelayed,
     activeModifiers: remainingModifiers,
@@ -940,7 +956,9 @@ export function advanceQuarter(prevState: CompanyState): CompanyState {
   const shouldTriggerEvent = isCritical ? Math.random() < 0.92 : Math.random() < 0.68;
 
   if (shouldTriggerEvent) {
-    const ev = selectEventForQuarter(nextState);
+    // 32% chance to fire a live dynamic named Keyman / 10-Company Network event!
+    const dynEv = Math.random() < 0.34 ? generateDynamicEvent(nextState) : null;
+    const ev = dynEv ?? selectEventForQuarter(nextState);
     if (ev) {
       return {
         ...nextState,
@@ -987,8 +1005,8 @@ export function applyQuarterlyStance(
   } else {
     if (prevState.finance.loans.length > 0 && prevState.finance.cashBalance >= 250) {
       title = '経営方針：借入の一部繰上返済';
-      body = '手元資金の一部を借入返済に充当！返済圧力が軽くなり、銀行からの信用も向上した。';
-      delta = { cash: -10, trust: 3 };
+      body = '手元資金の約3割を借入元本返済に充当！返済圧力が軽くなり、銀行からの信用も向上した。';
+      delta = { trust: 3 };
       debtDelta = -1;
     } else {
       title = '経営方針：内部留保・堅実運転';
@@ -1063,10 +1081,11 @@ export function performActiveAction(
     return prevState;
   }
 
-  let next = { ...prevState, actionUsedThisQuarter: true };
+  let next = { ...prevState, actionUsedThisQuarter: true, lastBadDebtHit: 0 };
   let logTitle = '';
   let logBody = '';
   let logType: TimelineEntry['type'] = 'finance';
+  let toastTone: 'good' | 'warn' | 'neutral' = 'neutral';
   let citation: SourceCitation | undefined;
 
   if (action === 'apply_loan') {
@@ -1079,6 +1098,7 @@ export function performActiveAction(
     };
     logTitle = res.logTitle;
     logBody = res.logBody;
+    toastTone = res.approved === 'rejected' ? 'warn' : 'good';
     citation = {
       source: '日本政策金融公庫（2026年12月金利）・2026年度新規開業実態調査',
       fact: '無担保基準利率は3.65〜5.45%帯へ上昇。融資審査では信用力・黒字実績・債務比率が問われる。',
@@ -1092,40 +1112,41 @@ export function performActiveAction(
     const payAmt = Math.min(sorted[0].principal, Math.round(prevState.finance.cashBalance * 0.35));
     sorted[0] = { ...sorted[0], principal: sorted[0].principal - payAmt };
     const remaining = sorted.filter((l) => l.principal > 0);
-    const nextCash = prevState.finance.cashBalance - payAmt;
-    const nextFin = { ...prevState.finance, cashBalance: nextCash, loans: remaining };
-    const nextDebt = computeDebtLevel(getTotalDebt(remaining), prevState.annualRevenue);
-    const nextCashStat = computeCashStat(nextCash, nextFin.runwayMonths);
+    const synced = syncLiquidityMetrics(
+      { ...prevState.finance, cashBalance: prevState.finance.cashBalance - payAmt, loans: remaining },
+      prevState.annualRevenue
+    );
     next = {
       ...next,
-      finance: nextFin,
-      debtLevel: nextDebt,
-      stats: { ...next.stats, cash: nextCashStat, trust: clamp(next.stats.trust + 4, 0, 100) },
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
+      stats: { ...next.stats, cash: synced.cashStat, trust: clamp(next.stats.trust + 4, 0, 100) },
     };
     logTitle = `借入 ${payAmt.toLocaleString()}万円を繰上返済`;
     logBody = '金利の高い融資枠を優先的に圧縮し、将来の利払い負担を軽減した。';
+    toastTone = 'good';
   } else if (action === 'incorporate') {
     if (prevState.finance.entityType === 'corporation' || prevState.finance.cashBalance < 60) {
       return prevState;
     }
-    const nextCash = prevState.finance.cashBalance - 30;
-    const nextFin = {
-      ...prevState.finance,
-      entityType: 'corporation' as const,
-      cashBalance: nextCash,
-    };
+    const synced = syncLiquidityMetrics(
+      {
+        ...prevState.finance,
+        entityType: 'corporation' as const,
+        cashBalance: prevState.finance.cashBalance - 30,
+      },
+      prevState.annualRevenue
+    );
     next = {
       ...next,
-      finance: nextFin,
-      stats: {
-        ...next.stats,
-        cash: computeCashStat(nextCash, nextFin.runwayMonths),
-        trust: clamp(next.stats.trust + 8, 0, 100),
-      },
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
+      stats: { ...next.stats, cash: synced.cashStat, trust: clamp(next.stats.trust + 8, 0, 100) },
     };
     logTitle = '法人成り（株式会社化）を完了！';
     logBody =
       '設立費用30万円を投じて法人化。社会的信用と融資枠・M&A対応力が向上したが、社会保険料の会社負担（約15%）が毎月発生する。';
+    toastTone = 'good';
     citation = {
       source: '協会けんぽ（令和8年4月改定）・国税庁「令和8年度税制改正」',
       fact: '法人化すると赤字でも役員報酬・給与に対し約14.55〜15.36%の社会保険料会社負担が発生し、2027〜2028年の個人限定インボイス3割特例も対象外となる。',
@@ -1133,12 +1154,29 @@ export function performActiveAction(
     };
   } else if (action === 'toggle_kyosai') {
     const enroll = !prevState.finance.safetyKyosai;
-    const nextFin = { ...prevState.finance, safetyKyosai: enroll };
-    next = { ...next, finance: nextFin };
-    logTitle = enroll ? '経営セーフティ共済へ加入！' : '経営セーフティ共済を解約';
+    const refund = !enroll ? Math.round(prevState.finance.safetyKyosaiBalance * 0.85) : 0;
+    const synced = syncLiquidityMetrics(
+      {
+        ...prevState.finance,
+        safetyKyosai: enroll,
+        safetyKyosaiBalance: enroll ? prevState.finance.safetyKyosaiBalance : 0,
+        cashBalance: prevState.finance.cashBalance + refund,
+      },
+      prevState.annualRevenue
+    );
+    next = {
+      ...next,
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
+      stats: { ...next.stats, cash: synced.cashStat },
+    };
+    logTitle = enroll
+      ? '経営セーフティ共済へ加入！'
+      : `経営セーフティ共済を解約（解約手当金 +${refund}万円）`;
     logBody = enroll
-      ? '毎四半期12万円の掛金で積立開始。主要取引先が倒産した際、無利子緊急貸付で連鎖倒産を防げる。'
-      : '掛金の支出を停止した。取引先倒産時のセーフティネットは無効になる。';
+      ? '毎四半期12万円を積立開始。取引先倒産時に積立額の10倍まで無利子緊急貸付を受けられる。'
+      : '掛金の支出を停止し積立の一部を受け取った。連鎖倒産時の無利子貸付は無効になる。';
+    toastTone = enroll ? 'good' : 'neutral';
     citation = {
       source: '中小機構（2026年3月末）・令和6年度税制改正',
       fact: '約67万社が加入する連鎖倒産防止制度。2024年10月以降は解約後2年以内の再加入掛金が損金不算入となり、継続保有が重視される。',
@@ -1150,22 +1188,22 @@ export function performActiveAction(
     }
     const cost = 60;
     const newKp = generateKeyPerson(prevState.archetype);
-    const nextCash = prevState.finance.cashBalance - cost;
-    const nextFin = { ...prevState.finance, cashBalance: nextCash };
+    const synced = syncLiquidityMetrics(
+      { ...prevState.finance, cashBalance: prevState.finance.cashBalance - cost },
+      prevState.annualRevenue
+    );
     next = {
       ...next,
-      finance: nextFin,
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
       keymen: [...prevState.keymen, newKp],
       employees: prevState.employees + 1,
-      stats: {
-        ...next.stats,
-        cash: computeCashStat(nextCash, nextFin.runwayMonths),
-        edge: clamp(next.stats.edge + 4, 0, 100),
-      },
+      stats: { ...next.stats, cash: synced.cashStat, edge: clamp(next.stats.edge + 4, 0, 100) },
     };
     logType = 'org';
     logTitle = `キーマン採用：${newKp.roleLabel}「${newKp.name}」が入社！`;
     logBody = `採用費 ${cost}万円で即戦力（スキル${newKp.skill}・${newKp.trait}）を迎え入れた。四半期報酬は ${newKp.salaryPerQuarter}万円。`;
+    toastTone = 'good';
     citation = {
       source: 'マイナビ「中途採用状況調査2026年版（2025年実績）」',
       fact: '従業員3〜50人企業の年間中途採用費平均は103.9万円、求人広告単価は25〜39万円、人材紹介は理論年収の30〜35%が相場。',
@@ -1174,13 +1212,12 @@ export function performActiveAction(
   } else if (action === 'credit_check') {
     if (prevState.finance.cashBalance < 20) return prevState;
     const cost = 15;
-    let warnedNames: string[] = [];
+    const warnedNames: string[] = [];
     const updatedNet = prevState.network.map((c) => {
       if (c.role === 'client' && c.status !== 'bankrupt' && c.status !== 'closed') {
         const risky = c.financialHealth <= 40;
         if (risky) {
           warnedNames.push(c.name);
-          // Proactively trim exposure!
           return {
             ...c,
             insolvencySuspected: true,
@@ -1190,10 +1227,15 @@ export function performActiveAction(
       }
       return c;
     });
-    const nextCash = prevState.finance.cashBalance - cost;
+    const synced = syncLiquidityMetrics(
+      { ...prevState.finance, cashBalance: prevState.finance.cashBalance - cost },
+      prevState.annualRevenue
+    );
     next = {
       ...next,
-      finance: { ...prevState.finance, cashBalance: nextCash },
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
+      stats: { ...next.stats, cash: synced.cashStat },
       network: updatedNet,
     };
     logType = 'org';
@@ -1205,6 +1247,7 @@ export function performActiveAction(
       warnedNames.length > 0
         ? '債務超過の兆候を早期察知し、取引依存度と売掛金リスクを先手で引き下げた！'
         : '調査費15万円で主要取引先の財務状況を確認。現時点で危険な兆候は見られなかった。';
+    toastTone = warnedNames.length > 0 ? 'warn' : 'good';
     citation = {
       source: '東京商工リサーチ「倒産企業の財務データ分析」（2025年）',
       fact: '2025年倒産企業の71.1%は倒産直前の最新決算期ですでに債務超過に陥っていた。定期的な与信確認が連鎖倒産を防ぐ。',
@@ -1213,22 +1256,26 @@ export function performActiveAction(
   } else if (action === 'diversify_clients') {
     if (prevState.finance.cashBalance < 40) return prevState;
     const cost = 30;
-    const nextCash = prevState.finance.cashBalance - cost;
-    // Lower top client concentration slightly & boost revenue
     const updatedNet = prevState.network.map((c) =>
       c.role === 'client' && c.revenueShare > 0.25
         ? { ...c, revenueShare: Number(Math.max(0.18, c.revenueShare - 0.08).toFixed(2)) }
         : c
     );
     const nextRev = Math.round(prevState.annualRevenue * 1.05);
+    const synced = syncLiquidityMetrics(
+      { ...prevState.finance, cashBalance: prevState.finance.cashBalance - cost },
+      nextRev
+    );
     next = {
       ...next,
       annualRevenue: nextRev,
       peakRevenue: Math.max(prevState.peakRevenue, nextRev),
-      finance: { ...prevState.finance, cashBalance: nextCash },
+      finance: synced.finance,
+      debtLevel: synced.debtLevel,
       network: updatedNet,
       stats: {
         ...next.stats,
+        cash: synced.cashStat,
         health: clamp(next.stats.health - 3, 0, 100),
         trust: clamp(next.stats.trust + 3, 0, 100),
       },
@@ -1237,6 +1284,7 @@ export function performActiveAction(
     logTitle = '新規販路開拓を実施！1社依存度を低減';
     logBody =
       '営業費30万円を投じて新規顧客を開拓。売上が5%伸び、最大取引先への依存リスクが軽減された。';
+    toastTone = 'good';
     citation = {
       source: '2020年版中小企業白書（25,249社分析）',
       fact: '最大取引先依存度を30〜50%に抑えつつ販売先数を増やすハイブリッド戦略が、10年間の売上成長率で最も高い成果を示している。',
@@ -1246,6 +1294,7 @@ export function performActiveAction(
 
   return checkNaturalEndings({
     ...next,
+    lastActionToast: { title: logTitle, body: logBody, tone: toastTone },
     history: [
       ...next.history,
       {
@@ -1271,7 +1320,10 @@ export function careForKeyman(prevState: CompanyState, keymanId: string): Compan
   if (!kp) return prevState;
 
   const cost = 25;
-  const nextCash = prevState.finance.cashBalance - cost;
+  const synced = syncLiquidityMetrics(
+    { ...prevState.finance, cashBalance: prevState.finance.cashBalance - cost },
+    prevState.annualRevenue
+  );
   const nextKeymen = prevState.keymen.map((k) =>
     k.id === keymanId
       ? {
@@ -1285,7 +1337,14 @@ export function careForKeyman(prevState: CompanyState, keymanId: string): Compan
   return {
     ...prevState,
     actionUsedThisQuarter: true,
-    finance: { ...prevState.finance, cashBalance: nextCash },
+    lastActionToast: {
+      title: `1on1・特別賞与：「${kp.name}」をフォロー`,
+      body: '忠誠度 +18・疲弊 -20（特別賞与25万円）',
+      tone: 'good',
+    },
+    finance: synced.finance,
+    debtLevel: synced.debtLevel,
+    stats: { ...prevState.stats, cash: synced.cashStat },
     keymen: nextKeymen,
     history: [
       ...prevState.history,
@@ -1317,6 +1376,11 @@ export function designateSuccessor(prevState: CompanyState, keymanId: string): C
 
   return {
     ...prevState,
+    lastActionToast: {
+      title: `後継者指名：「${kp.name}」`,
+      body: '社内承継の育成体制が整いました。',
+      tone: 'good',
+    },
     keymen: nextKeymen,
     flags,
     history: [

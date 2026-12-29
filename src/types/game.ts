@@ -129,6 +129,8 @@ export interface FinancialState {
   safetyKyosai: boolean;       // 経営セーフティ共済加入
   safetyKyosaiBalance: number; // 積立残高（万円）
   policyRateShift: number;     // 政策金利シフト（利上げ局面で+0.015など）
+  ytdOperatingProfit: number;  // 当期累計営業利益（Q1〜Q4合算で正確なQ4納税額を計算）
+  estimatedQ4Tax: number;      // Q3時点で予告するQ4納税見込額（万円）
   consecutiveProfitQuarters: number;
   consecutiveLossQuarters: number;
   lastPL: QuarterlyPL;
@@ -380,6 +382,8 @@ export interface CompanyState {
   keymen: KeyPerson[];
   network: NetworkCompany[];      // 業界10社ネットワーク（取引先・競合・仕入先・大手・同期）
   actionUsedThisQuarter: boolean; // 1四半期1手の能動アクション制限
+  lastActionToast: { title: string; body: string; tone: 'good' | 'warn' | 'neutral' } | null;
+  lastBadDebtHit: number;         // 直近の取引先倒産貸倒額（bankrupt_chain判定用）
   activeMacro: ActiveMacro | null;
   delayedEffects: DelayedEffect[];
   activeModifiers: ActiveModifier[];

@@ -36,12 +36,32 @@ export function computeDebtLevel(totalDebt: number, annualRevenue: number): Debt
   return 3;
 }
 
-/** Maps real JPY cashBalance & runwayMonths to a 0-100 liquidity health index for events */
 export function computeCashStat(cashBalance: number, runwayMonths: number): number {
   if (cashBalance <= 0) return 0;
-  // 0 months -> 5, 3 months -> 45, 6 months -> 75, 10+ months -> 96
-  const score = Math.round(clamp(runwayMonths * 12 + 8, 5, 98));
-  return score;
+  return Math.round(clamp(runwayMonths * 12 + 8, 5, 98));
+}
+
+/** Shared helper so EVERY action accurately recalculates runwayMonths, debtLevel & cashStat */
+export function syncLiquidityMetrics(
+  finance: FinancialState,
+  annualRevenue: number
+): { finance: FinancialState; debtLevel: DebtLevel; cashStat: number } {
+  const pl = finance.lastPL;
+  const monthlyFixed = Math.max(
+    30,
+    Math.round(
+      (pl.rentCost + pl.payrollCost + pl.otherFixedCost + pl.interestExpense + pl.principalRepayment) /
+        3
+    )
+  );
+  const runwayMonths = Number(Math.max(0, finance.cashBalance / monthlyFixed).toFixed(1));
+  const debtLevel = computeDebtLevel(getTotalDebt(finance.loans), annualRevenue);
+  const cashStat = computeCashStat(finance.cashBalance, runwayMonths);
+  return {
+    finance: { ...finance, runwayMonths },
+    debtLevel,
+    cashStat,
+  };
 }
 
 export function createInitialFinance(
@@ -52,7 +72,6 @@ export function createInitialFinance(
   employees: number,
   keymen: KeyPerson[]
 ): FinancialState {
-  // 公庫2026: 個人58.5% / 法人41.5%
   const entityType: EntityType =
     origin.id === 'vc_seed' ||
     origin.id === 'succession' ||
@@ -82,7 +101,6 @@ export function createInitialFinance(
       : 78;
 
   const loans: LoanTranche[] = [];
-  // Base self-funded cash: 公庫2026自己資金平均277万円をベースに業種規模で調整
   let cashBalance = Math.round(
     Math.max(180, annualRevenue * (0.2 + Math.random() * 0.12))
   );
@@ -94,12 +112,12 @@ export function createInitialFinance(
       label: '公庫・新規開業支援資金',
       principal: loanAmt,
       originalPrincipal: loanAmt,
-      annualRate: 0.0365, // 2026年12月無担保基準下限
-      remainingQuarters: 32, // 8年
-      graceQuarters: 4,      // 据置1年
+      annualRate: 0.0365,
+      remainingQuarters: 32,
+      graceQuarters: 4,
       isVariableRate: false,
     });
-    cashBalance += Math.round(loanAmt * 0.55); // 残りは初期設備投資へ
+    cashBalance += Math.round(loanAmt * 0.55);
   } else if (origin.id === 'vc_seed') {
     cashBalance += Math.round(Math.max(1400, annualRevenue * 1.1));
   } else if (origin.id === 'succession') {
@@ -119,13 +137,16 @@ export function createInitialFinance(
 
   const receivables = Math.round((quarterlyRev / 3) * archetype.receivableMonths);
   const staffCount = Math.max(0, employees - 1 - keymen.length);
-  const socialOverhead = entityType === 'corporation' ? 1.15 : 1.02;
+  const socialOverhead = entityType === 'corporation' ? 1.15 : 1.03;
   const keymanPay = keymen.reduce((s, k) => s + k.salaryPerQuarter, 0);
+  const payrollCost = Math.round(
+    (staffCount * avgStaffCostPerQuarter + keymanPay + (entityType === 'corporation' ? 95 : 70)) *
+      socialOverhead
+  );
+  const otherFixedCost = Math.round(quarterlyRev * 0.065) + 15;
   const monthlyFixed = Math.max(
     30,
-    Math.round(
-      (baseRentPerQuarter + (staffCount * avgStaffCostPerQuarter + keymanPay + 65) * socialOverhead) / 3
-    )
+    Math.round((baseRentPerQuarter + payrollCost + otherFixedCost) / 3)
   );
   const runwayMonths = Number(Math.max(0, cashBalance / monthlyFixed).toFixed(1));
 
@@ -133,8 +154,8 @@ export function createInitialFinance(
     revenue: quarterlyRev,
     grossProfit: Math.round(quarterlyRev * archetype.grossMargin),
     rentCost: baseRentPerQuarter,
-    payrollCost: Math.round((staffCount * avgStaffCostPerQuarter + keymanPay + 65) * socialOverhead),
-    otherFixedCost: Math.round(quarterlyRev * 0.06),
+    payrollCost,
+    otherFixedCost,
     interestExpense: 0,
     operatingProfit: 0,
     workingCapitalDelta: 0,
@@ -155,6 +176,8 @@ export function createInitialFinance(
     safetyKyosai: false,
     safetyKyosaiBalance: 0,
     policyRateShift: 0,
+    ytdOperatingProfit: 0,
+    estimatedQ4Tax: 0,
     consecutiveProfitQuarters: 0,
     consecutiveLossQuarters: 0,
     lastPL: emptyPL,
@@ -163,12 +186,10 @@ export function createInitialFinance(
 }
 
 /**
- * Computes real quarterly P/L & Cashflow, including:
- * - Gross margin scaled by edge, keymen, and inflation
- * - Payroll & corporate social insurance (14.55-15.36% in 2026)
+ * Computes real quarterly P/L & Cashflow with:
+ * - Keyman trait bonuses (コスト管理 -6% fixed, DX推進派 -12% receivable site!)
+ * - Cumulative YTD operating profit for accurate Q4 taxation + Q3 tax forecast!
  * - Working capital gap (Δ売掛金) enabling genuine 黒字倒産!
- * - Loan interest & principal repayment (with grace period & variable rate shifts)
- * - Q4 tax settlement (sole proprietor 3割特例 advantage vs corp tax)
  */
 export function runQuarterlyFinance(
   state: CompanyState,
@@ -184,7 +205,10 @@ export function runQuarterlyFinance(
   const f = state.finance;
   const quarterlyRev = Math.max(40, Math.round(newAnnualRevenue / 4));
 
-  // Gross margin drifts gently with edge & keymen skill, compressed by yen_inflation
+  // Keyman trait effects!
+  const hasCostController = state.keymen.some((k) => k.trait === '数字とコストに厳しい');
+  const hasDxChampion = state.keymen.some((k) => k.trait === 'DX・仕組み化推進派');
+
   const keymanSkillBonus =
     state.keymen.length > 0
       ? (state.keymen.reduce((s, k) => s + k.skill, 0) / state.keymen.length - 50) * 0.0008
@@ -203,12 +227,11 @@ export function runQuarterlyFinance(
 
   const grossProfit = Math.round(quarterlyRev * effectiveMargin);
 
-  // Rent scales modestly as company expands
+  const costEfficiency = hasCostController ? 0.94 : 1.0;
   const rentCost = Math.round(
-    f.baseRentPerQuarter * (1 + Math.max(0, state.employees - 3) * 0.04)
+    f.baseRentPerQuarter * (1 + Math.max(0, state.employees - 3) * 0.04) * costEfficiency
   );
 
-  // Payroll: founder living draw + general staff + keymen, with corp social insurance overhead
   const staffCount = Math.max(0, state.employees - 1 - state.keymen.length);
   const wagePressure = activeMacro?.id === 'labor_shortage' ? 1.08 : 1.0;
   const founderDraw = f.entityType === 'corporation' ? 95 : 70;
@@ -217,11 +240,9 @@ export function runQuarterlyFinance(
   const socialInsuranceMult = f.entityType === 'corporation' ? 1.15 : 1.03;
   const payrollCost = Math.round(rawPayroll * socialInsuranceMult);
 
-  // Other fixed costs (utilities, accounting, software, safety kyosai)
   const kyosaiCost = f.safetyKyosai ? 12 : 0;
-  const otherFixedCost = Math.round(quarterlyRev * 0.065) + 15 + kyosaiCost;
+  const otherFixedCost = Math.round((quarterlyRev * 0.065 + 15) * costEfficiency) + kyosaiCost;
 
-  // Policy rate shift during inflation/financial crisis
   const policyRateShift =
     activeMacro?.id === 'yen_inflation'
       ? 0.015
@@ -229,7 +250,6 @@ export function runQuarterlyFinance(
       ? 0.01
       : 0;
 
-  // Loan interest & principal repayment
   let interestExpense = 0;
   let principalRepayment = 0;
   const updatedLoans: LoanTranche[] = [];
@@ -266,24 +286,36 @@ export function runQuarterlyFinance(
   const operatingProfit =
     grossProfit - rentCost - payrollCost - otherFixedCost - interestExpense;
 
-  // Working capital gap (Δ売掛金): revenue spike in long-site BtoB/IT consumes cash!
-  const targetReceivables = Math.round((quarterlyRev / 3) * f.receivableMonths);
+  // Working capital gap (Δ売掛金)
+  const effectiveSite = f.receivableMonths * (hasDxChampion ? 0.88 : 1.0);
+  const targetReceivables = Math.round((quarterlyRev / 3) * effectiveSite);
   const workingCapitalDelta = f.receivables - targetReceivables;
 
-  // Tax on Q4 (法人税＋消費税：個人事業主は2027-2028の3割特例でやや軽量)
-  let taxPaid = 0;
-  if (newQuarter === 4) {
-    const estAnnualProfit = Math.max(0, operatingProfit * 4);
-    const incomeTax = Math.round(estAnnualProfit * (f.entityType === 'corporation' ? 0.24 : 0.18));
-    // Year 3+ VAT (after 2-year exemption)
+  // Cumulative YTD operating profit (reset on Q1!)
+  const prevYtd = newQuarter === 1 ? 0 : f.ytdOperatingProfit;
+  const nextYtd = prevYtd + operatingProfit;
+
+  const computeAnnualTax = (annualProfit: number) => {
+    const incomeTax = Math.round(
+      Math.max(0, annualProfit) * (f.entityType === 'corporation' ? 0.24 : 0.18)
+    );
     const vat =
       state.year >= 3
         ? Math.round(newAnnualRevenue * (f.entityType === 'sole_proprietor' ? 0.022 : 0.032))
         : 0;
-    taxPaid = incomeTax + vat;
+    return incomeTax + vat;
+  };
+
+  let taxPaid = 0;
+  let estimatedQ4Tax = 0;
+  if (newQuarter === 3) {
+    // Forecast Q4 tax for player warning!
+    estimatedQ4Tax = computeAnnualTax(Math.round((nextYtd / 3) * 4));
+  } else if (newQuarter === 4) {
+    taxPaid = computeAnnualTax(nextYtd);
+    estimatedQ4Tax = 0;
   }
 
-  // Event-driven cash delta (scaled to company size)
   const scaledEventCash = Math.round(
     extraCashDeltaFromEvents * Math.max(14, newAnnualRevenue * 0.008)
   );
@@ -292,24 +324,21 @@ export function runQuarterlyFinance(
     operatingProfit + workingCapitalDelta - principalRepayment - taxPaid + scaledEventCash;
 
   const nextCashBalance = Math.round(f.cashBalance + netCashFlow);
-  const monthlyFixed = Math.max(
-    30,
-    Math.round((rentCost + payrollCost + otherFixedCost + interestExpense + principalRepayment) / 3)
-  );
-  const runwayMonths = Number(Math.max(0, nextCashBalance / monthlyFixed).toFixed(1));
 
   const consecutiveProfitQuarters =
     operatingProfit >= 0 ? f.consecutiveProfitQuarters + 1 : 0;
   const consecutiveLossQuarters =
     operatingProfit < 0 ? f.consecutiveLossQuarters + 1 : 0;
 
-  const nextFinance: FinancialState = {
+  const rawNextFinance: FinancialState = {
     ...f,
     cashBalance: nextCashBalance,
     receivables: targetReceivables,
     loans: updatedLoans,
     safetyKyosaiBalance: f.safetyKyosai ? f.safetyKyosaiBalance + kyosaiCost : f.safetyKyosaiBalance,
     policyRateShift,
+    ytdOperatingProfit: nextYtd,
+    estimatedQ4Tax,
     consecutiveProfitQuarters,
     consecutiveLossQuarters,
     lastPL: {
@@ -325,17 +354,16 @@ export function runQuarterlyFinance(
       taxPaid,
       netCashFlow,
     },
-    runwayMonths,
+    runwayMonths: f.runwayMonths,
   };
 
-  const totalDebt = getTotalDebt(updatedLoans);
-  const debtLevel = computeDebtLevel(totalDebt, newAnnualRevenue);
-  const cashStat = computeCashStat(nextCashBalance, runwayMonths);
-
-  return { finance: nextFinance, debtLevel, cashStat };
+  return syncLiquidityMetrics(rawNextFinance, newAnnualRevenue);
 }
 
-/** Helper to convert abstract statDelta.cash into real JPY change when resolving events/stances */
+/**
+ * Fixed Bug 1: debtDelta < 0 now deducts the ACTUAL repaid principal from cashBalance!
+ * No more paying 85万 to erase 500万 of debt!
+ */
 export function applyEventCashToFinance(
   finance: FinancialState,
   annualRevenue: number,
@@ -358,42 +386,28 @@ export function applyEventCashToFinance(
       graceQuarters: 2,
       isVariableRate: true,
     });
-  } else if (debtDelta < 0 && nextLoans.length > 0) {
-    // Reduce largest loan principal
-    nextLoans.sort((a, b) => b.principal - a.principal);
-    const pay = Math.round(nextLoans[0].principal * 0.5);
-    nextLoans[0] = { ...nextLoans[0], principal: Math.max(0, nextLoans[0].principal - pay) };
+  } else if (debtDelta < 0 && nextLoans.length > 0 && nextCash > 80) {
+    // Repay up to 30% of available cash directly against highest-rate loan (1:1 real JPY!)
+    nextLoans.sort((a, b) => b.annualRate - a.annualRate);
+    const maxPay = Math.round(Math.max(0, nextCash - 60) * 0.35);
+    const actualPay = Math.min(nextLoans[0].principal, maxPay);
+    if (actualPay > 0) {
+      nextLoans[0] = { ...nextLoans[0], principal: nextLoans[0].principal - actualPay };
+      nextCash -= actualPay;
+    }
   }
 
   const filteredLoans = nextLoans.filter((l) => l.principal > 0);
-  const monthlyFixed = Math.max(
-    30,
-    Math.round(
-      (finance.lastPL.rentCost +
-        finance.lastPL.payrollCost +
-        finance.lastPL.otherFixedCost +
-        finance.lastPL.principalRepayment) /
-        3
-    )
-  );
-  const runwayMonths = Number(Math.max(0, nextCash / monthlyFixed).toFixed(1));
-  const totalDebt = getTotalDebt(filteredLoans);
-  const debtLevel = computeDebtLevel(totalDebt, annualRevenue);
-  const cashStat = computeCashStat(nextCash, runwayMonths);
-
-  return {
-    finance: {
+  return syncLiquidityMetrics(
+    {
       ...finance,
       cashBalance: Math.round(nextCash),
       loans: filteredLoans,
-      runwayMonths,
     },
-    debtLevel,
-    cashStat,
-  };
+    annualRevenue
+  );
 }
 
-/** Active Player Action: Apply for bank/JFC loan with real underwriting */
 export function executeLoanApplication(state: CompanyState): {
   approved: 'full' | 'partial' | 'rejected';
   amount: number;
@@ -406,10 +420,12 @@ export function executeLoanApplication(state: CompanyState): {
 } {
   const f = state.finance;
   const totalDebt = getTotalDebt(f.loans);
-  const maxDebtCap = Math.max(600, Math.round(state.annualRevenue * (f.entityType === 'corporation' ? 1.15 : 0.75)));
+  const maxDebtCap = Math.max(
+    600,
+    Math.round(state.annualRevenue * (f.entityType === 'corporation' ? 1.15 : 0.75))
+  );
   const requested = Math.max(300, Math.round(state.annualRevenue * 0.35));
 
-  // Underwriting score
   const isCrisis = state.activeMacro?.id === 'financial_crisis';
   const score =
     state.stats.trust +
@@ -450,28 +466,20 @@ export function executeLoanApplication(state: CompanyState): {
     isVariableRate: state.year > 2,
   };
 
-  const nextLoans = [...f.loans, newLoan];
-  const nextCash = f.cashBalance + amount;
-  const monthlyFixed = Math.max(
-    30,
-    Math.round((f.lastPL.rentCost + f.lastPL.payrollCost + f.lastPL.otherFixedCost) / 3)
+  const synced = syncLiquidityMetrics(
+    {
+      ...f,
+      cashBalance: f.cashBalance + amount,
+      loans: [...f.loans, newLoan],
+    },
+    state.annualRevenue
   );
-  const runwayMonths = Number(Math.max(0, nextCash / monthlyFixed).toFixed(1));
-  const debtLevel = computeDebtLevel(getTotalDebt(nextLoans), state.annualRevenue);
-  const cashStat = computeCashStat(nextCash, runwayMonths);
 
   return {
     approved: isFull ? 'full' : 'partial',
     amount,
     rate,
-    finance: {
-      ...f,
-      cashBalance: nextCash,
-      loans: nextLoans,
-      runwayMonths,
-    },
-    debtLevel,
-    cashStat,
+    ...synced,
     logTitle: isFull
       ? `融資 ${amount.toLocaleString()}万円が満額実行！`
       : `減額承認：融資 ${amount.toLocaleString()}万円を実行`,

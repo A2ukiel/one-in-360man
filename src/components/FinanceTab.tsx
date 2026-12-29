@@ -19,6 +19,13 @@ export const FinanceTab: React.FC<FinanceTabProps> = ({ company, onAction }) => 
 
   return (
     <main className="tab-scroll">
+      {company.lastActionToast && (
+        <div className={`action-toast ${company.lastActionToast.tone}`}>
+          <div className="action-toast-title">{company.lastActionToast.title}</div>
+          <div className="action-toast-body">{company.lastActionToast.body}</div>
+        </div>
+      )}
+
       <div className="panel-card">
         <div className="panel-card-head">
           <span>
@@ -43,6 +50,25 @@ export const FinanceTab: React.FC<FinanceTabProps> = ({ company, onAction }) => 
             <div className="fin-box-sub mono">
               売掛金 {formatRevenue(f.receivables)}（サイト{f.receivableMonths}ヶ月）
             </div>
+          </div>
+        </div>
+
+        <div className="runway-bar-wrap">
+          <div className="runway-bar-head mono">
+            <span>安全ランウェイ目安（6ヶ月）</span>
+            <strong className={f.runwayMonths < 2.2 ? 'neg' : 'pos'}>
+              残 {f.runwayMonths}ヶ月
+            </strong>
+          </div>
+          <div className="stat-bar-track">
+            <div
+              className="stat-bar-fill"
+              style={{
+                width: `${Math.min(100, Math.round((f.runwayMonths / 6) * 100))}%`,
+                backgroundColor:
+                  f.runwayMonths < 2.2 ? '#dc2626' : f.runwayMonths < 4 ? '#d97706' : '#059669',
+              }}
+            />
           </div>
         </div>
       </div>
