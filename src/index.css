@@ -2001,6 +2001,504 @@ body,
   color: var(--accent);
 }
 
+/* ================= V6 RICH ILLUSTRATIONS, HANKO & JUICE ================= */
+.hero-card.has-art {
+  min-height: 196px;
+  padding: 18px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-shadow: 0 8px 24px rgba(24, 24, 27, 0.16);
+}
+
+.hero-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  z-index: 0;
+  animation: subtleZoom 18s ease-in-out infinite alternate;
+}
+
+.hero-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 24, 27, 0.42) 0%,
+    rgba(24, 24, 27, 0.68) 52%,
+    rgba(24, 24, 27, 0.9) 100%
+  );
+  z-index: 1;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hero-top-row .hero-kicker {
+  margin-bottom: 0;
+}
+
+.sound-toggle-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.sound-toggle-btn:active {
+  transform: scale(0.92);
+}
+
+.sound-toggle-btn.hero-sound-btn {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(24, 24, 27, 0.55);
+  color: #fafaf9;
+  backdrop-filter: blur(4px);
+}
+
+/* Upgraded Stage Banner with artwork + atmosphere */
+.stage-banner {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  height: 74px;
+  background: #18181b;
+}
+
+.stage-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  display: block;
+  animation: stageFadeIn 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: filter 0.35s ease;
+}
+
+.stage-banner.mood-crisis .stage-art-img {
+  filter: saturate(0.55) contrast(1.06) brightness(0.84);
+}
+
+.stage-banner.mood-danger .stage-art-img {
+  filter: saturate(0.7) contrast(1.08) brightness(0.86);
+}
+
+.stage-banner.mood-boom .stage-art-img {
+  filter: saturate(1.16) brightness(1.05);
+}
+
+.stage-banner.mood-warning .stage-art-img {
+  filter: sepia(0.18) saturate(1.05) brightness(0.94);
+}
+
+.stage-art-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 24, 27, 0.22) 0%,
+    rgba(24, 24, 27, 0.08) 42%,
+    rgba(24, 24, 27, 0.78) 100%
+  );
+  pointer-events: none;
+}
+
+.stage-rain-overlay {
+  position: absolute;
+  inset: -20px;
+  background-image: repeating-linear-gradient(
+    108deg,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 14px,
+    rgba(226, 232, 240, 0.28) 14px,
+    rgba(226, 232, 240, 0.28) 15.5px
+  );
+  animation: rainFall 0.65s linear infinite;
+  pointer-events: none;
+}
+
+.stage-boom-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(253, 224, 71, 0.22) 50%,
+    transparent 80%
+  );
+  background-size: 220% 100%;
+  animation: goldShimmer 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.stage-danger-vignette {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 24px rgba(220, 38, 38, 0.78);
+  animation: dangerPulse 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.stage-overlay-content {
+  position: absolute;
+  inset: 0;
+  padding: 5px 9px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.stage-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(24, 24, 27, 0.35);
+}
+
+.stage-dot.lit {
+  background: #fbbf24;
+}
+
+.stage-dot.current {
+  width: 14px;
+  background: #fde047;
+  box-shadow: 0 0 6px rgba(253, 224, 71, 0.7);
+}
+
+.stage-overlay-label {
+  position: static;
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.96);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Founding Card Artwork Header + Hanko */
+.founding-art-header {
+  position: relative;
+  height: 112px;
+  margin: -18px -16px 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  padding: 10px 14px;
+}
+
+.founding-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 50%;
+}
+
+.founding-art-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 24, 27, 0.14) 0%,
+    rgba(24, 24, 27, 0.72) 100%
+  );
+}
+
+.founding-kicker.on-art {
+  position: relative;
+  z-index: 2;
+  color: #fde047;
+  margin-bottom: 0;
+}
+
+.founding-stamp-slot {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 3;
+}
+
+/* Result Card Artwork Strip + Hanko + Tone Polish */
+.report-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.report-card.tone-legend {
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.16);
+}
+
+.report-card.tone-good {
+  border: 1.5px solid #3b82f6;
+}
+
+.report-art-strip {
+  position: relative;
+  height: 104px;
+  margin: -20px -16px 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  padding: 10px 14px;
+}
+
+.report-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+}
+
+.report-art-img.desaturated {
+  filter: grayscale(0.72) contrast(1.05) brightness(0.8);
+}
+
+.report-art-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(24, 24, 27, 0.16) 0%,
+    rgba(24, 24, 27, 0.72) 100%
+  );
+}
+
+.report-gold-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(253, 224, 71, 0.34) 50%,
+    transparent 75%
+  );
+  background-size: 240% 100%;
+  animation: goldShimmer 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.stamp-badge.on-art {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.report-hanko-slot {
+  position: absolute;
+  top: 76px;
+  right: 12px;
+  z-index: 4;
+}
+
+/* Japanese Hanko Stamp Slam Animation */
+.hanko-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-11deg);
+  filter: drop-shadow(0 2px 4px rgba(24, 24, 27, 0.2));
+  animation: hankoSlam 0.42s cubic-bezier(0.22, 1.32, 0.36, 1) both;
+  pointer-events: none;
+}
+
+/* Floating Milestone / Stage-Up Toast Banner */
+.milestone-toast {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(24, 24, 27, 0.94);
+  color: #fafaf9;
+  border: 1.5px solid rgba(251, 191, 36, 0.65);
+  box-shadow: 0 10px 26px rgba(24, 24, 27, 0.32);
+  backdrop-filter: blur(6px);
+  animation: toastSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  pointer-events: none;
+}
+
+.milestone-toast.macro {
+  border-color: rgba(248, 113, 113, 0.8);
+  background: rgba(69, 10, 10, 0.94);
+}
+
+.milestone-toast.good {
+  border-color: rgba(52, 211, 153, 0.8);
+  background: rgba(6, 78, 59, 0.94);
+}
+
+.milestone-toast-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde047;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.milestone-toast.macro .milestone-toast-icon {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
+.milestone-toast.good .milestone-toast-icon {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+}
+
+.milestone-toast-copy {
+  min-width: 0;
+}
+
+.milestone-toast-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fbbf24;
+  text-transform: uppercase;
+}
+
+.milestone-toast.macro .milestone-toast-kicker {
+  color: #fca5a5;
+}
+
+.milestone-toast.good .milestone-toast-kicker {
+  color: #6ee7b7;
+}
+
+.milestone-toast-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.milestone-toast-sub {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.82);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+@keyframes hankoSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-24deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-9deg);
+  }
+  100% {
+    opacity: 0.96;
+    transform: scale(1) rotate(-11deg);
+  }
+}
+
+@keyframes stageFadeIn {
+  from {
+    opacity: 0.25;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes subtleZoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes rainFall {
+  from {
+    transform: translate(0, -14px);
+  }
+  to {
+    transform: translate(-10px, 14px);
+  }
+}
+
+@keyframes goldShimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes dangerPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes fadeUp {
   from {
     opacity: 0;

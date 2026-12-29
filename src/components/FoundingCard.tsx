@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ArrowRight, Building2, MapPin, Sparkles, Users, Wallet } from 'lucide-react';
 import { getTotalDebt } from '../engine/finance';
 import { formatRevenue } from '../engine/simulator';
 import type { CompanyState } from '../types/game';
+import { playStamp } from '../utils/sound';
 import { CitationChip } from './CitationChip';
+import { HankoStamp } from './HankoStamp';
 
 interface FoundingCardProps {
   company: CompanyState;
@@ -11,6 +13,11 @@ interface FoundingCardProps {
 }
 
 export const FoundingCard: React.FC<FoundingCardProps> = ({ company, onBegin }) => {
+  useEffect(() => {
+    const timer = setTimeout(() => playStamp(), 180);
+    return () => clearTimeout(timer);
+  }, [company.name]);
+
   const statItems = [
     { label: '資金繰り', val: company.stats.cash, color: '#059669' },
     { label: '信用・顧客', val: company.stats.trust, color: '#2563eb' },
@@ -29,13 +36,22 @@ export const FoundingCard: React.FC<FoundingCardProps> = ({ company, onBegin }) 
       ? '恵まれたスタート'
       : '標準スタート';
 
+  const stage1Img = `${import.meta.env.BASE_URL}assets/stage_1.jpg`;
+
   return (
     <div className="founding-screen">
       <div className="founding-cert">
-        <div className="founding-kicker">
-          <Sparkles size={13} />
-          <span>新規開業・登記完了</span>
-          <span className="founding-diff-tag">{difficultyLabel}</span>
+        <div className="founding-art-header">
+          <img src={stage1Img} alt="" aria-hidden="true" className="founding-art-img" />
+          <div className="founding-art-scrim" aria-hidden="true" />
+          <div className="founding-stamp-slot">
+            <HankoStamp text="登記完了" tone="vermilion" size={62} />
+          </div>
+          <div className="founding-kicker on-art">
+            <Sparkles size={13} />
+            <span>新規開業・登記完了</span>
+            <span className="founding-diff-tag">{difficultyLabel}</span>
+          </div>
         </div>
 
         <h1 className="founding-name">{company.name}</h1>

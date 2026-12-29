@@ -1,13 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Award, Check, Copy, Home, RotateCcw } from 'lucide-react';
 import { buildShareText, formatRevenue } from '../engine/simulator';
-import type { CompanyState } from '../types/game';
+import type { CompanyState, EndingType } from '../types/game';
+import { playEndBad, playStageUp, playStamp } from '../utils/sound';
 import { CitationChip } from './CitationChip';
+import { getStageInfo } from './CompanyStageBanner';
+import { HankoStamp, type HankoTone } from './HankoStamp';
 
 interface ResultScreenProps {
   company: CompanyState;
   onPlayAgain: () => void;
   onBackTitle: () => void;
+}
+
+function getEndingSeal(type: EndingType, tone: string): { text: string; tone: HankoTone } {
+  switch (type) {
+    case 'ipo_listed':
+      return { text: '上場承認', tone: 'gold' };
+    case 'exit_ma_success':
+      return { text: '買収成立', tone: 'indigo' };
+    case 'exit_ma_rescue':
+      return { text: '救済譲渡', tone: 'sumi' };
+    case 'centennial':
+      return { text: '老舗認定', tone: 'gold' };
+    case 'closed_no_successor':
+      return { text: '後継者難', tone: 'sumi' };
+    case 'closed_voluntary':
+    case 'closed_burnout':
+      return { text: '廃業届済', tone: 'sumi' };
+    case 'bankrupt_chain':
+      return { text: '連鎖倒産', tone: 'vermilion' };
+    case 'bankrupt_kuroji':
+      return { text: '黒字倒産', tone: 'vermilion' };
+    case 'bankrupt_debt':
+    case 'bankrupt_cash':
+      return { text: '経営破綻', tone: 'vermilion' };
+    default:
+      return tone === 'bad'
+        ? { text: '倒産', tone: 'vermilion' }
+        : { text: '社史完了', tone: 'indigo' };
+  }
 }
 
 const RevenueSparkline: React.FC<{
@@ -71,7 +103,29 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const ending = company.ending;
+
+  useEffect(() => {
+    if (!ending) return;
+    const t1 = setTimeout(() => playStamp(), 160);
+    const t2 = setTimeout(() => {
+      if (ending.tone === 'legend' || ending.tone === 'good') {
+        playStageUp();
+      } else if (ending.tone === 'bad') {
+        playEndBad();
+      }
+    }, 340);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [ending]);
+
   if (!ending) return null;
+
+  const seal = getEndingSeal(ending.type, ending.tone);
+  const peakStage = getStageInfo(ending.peakRevenue, ending.finalEmployees).stage;
+  const stageImg = `${import.meta.env.BASE_URL}assets/stage_${peakStage}.jpg`;
+  const isCelebratory = ending.tone === 'legend' || ending.tone === 'good';
 
   const highlights = company.history.filter(
     (h) =>
@@ -95,10 +149,24 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
   return (
     <div className="result-screen">
-      <div className="report-card">
-        <div className={`stamp-badge ${ending.tone}`}>
-          <Award size={13} />
-          <span>{ending.badge}</span>
+      <div className={`report-card tone-${ending.tone}`}>
+        <div className="report-art-strip">
+          <img
+            src={stageImg}
+            alt=""
+            aria-hidden="true"
+            className={`report-art-img ${ending.tone === 'bad' ? 'desaturated' : ''}`}
+          />
+          <div className="report-art-scrim" aria-hidden="true" />
+          {isCelebratory && <div className="report-gold-shimmer" aria-hidden="true" />}
+          <div className={`stamp-badge on-art ${ending.tone}`}>
+            <Award size={13} />
+            <span>{ending.badge}</span>
+          </div>
+        </div>
+
+        <div className="report-hanko-slot">
+          <HankoStamp text={seal.text} tone={seal.tone} size={68} />
         </div>
 
         <h1 className="result-company">{company.name}</h1>

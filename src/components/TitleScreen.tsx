@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, BookOpen, Building2, Play, Sparkles } from 'lucide-react';
+import { Archive, BookOpen, Building2, Play, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { GENRE_META } from '../data/archetypes';
 import type { ArchivedRun, GenreId } from '../types/game';
 
@@ -10,6 +10,8 @@ interface TitleScreenProps {
   archive: ArchivedRun[];
   onOpenArchive: () => void;
   onOpenSources: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
 }
 
 const GENRE_ORDER: GenreId[] = [
@@ -27,39 +29,64 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   archive,
   onOpenArchive,
   onOpenSources,
+  muted,
+  onToggleMute,
 }) => {
   const totalRuns = archive.length;
   const maxYears = archive.reduce((m, r) => Math.max(m, r.yearsSurvived), 0);
   const survived10y = archive.filter((r) => r.yearsSurvived >= 10).length;
   const rate10y = totalRuns > 0 ? Math.round((survived10y / totalRuns) * 100) : 0;
+  const heroImgUrl = `${import.meta.env.BASE_URL}assets/hero_city.jpg`;
 
   return (
     <div className="title-screen">
-      <div className="hero-card">
-        <div className="hero-kicker">
-          <Sparkles size={13} />
-          <span>JAPAN BUSINESS SURVIVAL SIM</span>
-        </div>
-        <h1 className="hero-title">360万分の1</h1>
-        <p className="hero-subtitle">
-          日本の会社・店舗の10年生存率は、想像以上に低い。
-          <br />
-          選べない初期条件と予測不能な社会情勢のなかで、あなたの会社は何年歴史を刻めるか。
-        </p>
+      <div className="hero-card has-art">
+        <img
+          src={heroImgUrl}
+          alt=""
+          aria-hidden="true"
+          className="hero-bg-img"
+        />
+        <div className="hero-bg-scrim" aria-hidden="true" />
 
-        {totalRuns > 0 && (
-          <div className="hero-stat-strip">
-            <div>
-              挑戦 <strong className="mono">{totalRuns}社</strong>
+        <div className="hero-content">
+          <div className="hero-top-row">
+            <div className="hero-kicker">
+              <Sparkles size={13} />
+              <span>JAPAN BUSINESS SURVIVAL SIM</span>
             </div>
-            <div>
-              最長生存 <strong className="mono">{maxYears}年</strong>
-            </div>
-            <div>
-              10年突破 <strong className="mono">{rate10y}%</strong>
-            </div>
+            <button
+              type="button"
+              className="sound-toggle-btn hero-sound-btn"
+              onClick={onToggleMute}
+              aria-label={muted ? '効果音をオンにする' : '効果音をミュートする'}
+              title={muted ? '効果音OFF' : '効果音ON'}
+            >
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            </button>
           </div>
-        )}
+
+          <h1 className="hero-title">360万分の1</h1>
+          <p className="hero-subtitle">
+            日本の会社・店舗の10年生存率は、想像以上に低い。
+            <br />
+            選べない初期条件と予測不能な社会情勢のなかで、あなたの会社は何年歴史を刻めるか。
+          </p>
+
+          {totalRuns > 0 && (
+            <div className="hero-stat-strip">
+              <div>
+                挑戦 <strong className="mono">{totalRuns}社</strong>
+              </div>
+              <div>
+                最長生存 <strong className="mono">{maxYears}年</strong>
+              </div>
+              <div>
+                10年突破 <strong className="mono">{rate10y}%</strong>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="section-heading">
@@ -67,7 +94,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <Building2 size={14} />
           創業ジャンルを選択
         </span>
-        <span>1プレイ 約1〜3分</span>
+        <span>1プレイ 約3〜15分</span>
       </div>
 
       <div className="genre-list">

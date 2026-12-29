@@ -5,6 +5,8 @@ import {
   CalendarClock,
   HeartHandshake,
   Sparkles,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react';
 import { MACRO_EVENTS } from '../data/macros';
@@ -16,6 +18,8 @@ export type PlayTab = 'manage' | 'finance' | 'org';
 
 interface CompanyDashboardProps {
   company: CompanyState;
+  muted: boolean;
+  onToggleMute: () => void;
 }
 
 const STAT_CONFIG: Array<{
@@ -62,7 +66,11 @@ function formatModSummary(m: ActiveModifier, isShop: boolean): string {
   return parts.length > 0 ? ` ${parts.join('/')}` : '';
 }
 
-export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) => {
+export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({
+  company,
+  muted,
+  onToggleMute,
+}) => {
   const f = company.finance;
   const pl = f.lastPL;
   const activeMacroDef = company.activeMacro
@@ -129,12 +137,23 @@ export const CompanyDashboard: React.FC<CompanyDashboardProps> = ({ company }) =
             </span>
           </div>
         </div>
-        <div className="year-pill mono">
-          <div className="year-pill-main">
-            {company.year}年目 Q{company.quarter}
-          </div>
-          <div className="year-pill-sub">
-            {company.calendarYear} / {company.founderAge}歳
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <button
+            type="button"
+            className="sound-toggle-btn"
+            onClick={onToggleMute}
+            aria-label={muted ? '効果音をオンにする' : '効果音をミュートする'}
+            title={muted ? '効果音OFF' : '効果音ON'}
+          >
+            {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+          </button>
+          <div className="year-pill mono">
+            <div className="year-pill-main">
+              {company.year}年目 Q{company.quarter}
+            </div>
+            <div className="year-pill-sub">
+              {company.calendarYear} / {company.founderAge}歳
+            </div>
           </div>
         </div>
       </div>
